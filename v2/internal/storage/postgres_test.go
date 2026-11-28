@@ -625,52 +625,12 @@ func TestPostgresInboxDrainOrderNoOvertake(t *testing.T) {
 }
 
 func TestPostgresWorkerFunctionACL(t *testing.T) {
-	migratorDSN := os.Getenv("ZALGPS_MIGRATOR_DATABASE_URL")
-	runtimeDSN := os.Getenv("ZALGPS_RUNTIME_DATABASE_URL")
-	provisionerDSN := os.Getenv("ZALGPS_PROVISIONER_DATABASE_URL")
-	if migratorDSN == "" || runtimeDSN == "" || provisionerDSN == "" {
-		if os.Getenv("ZALGPS_REQUIRE_ROLE_TESTS") == "1" {
-			t.Fatal("required role-separated integration database not configured")
-		}
-		t.Skip("disposable role-separated integration database not configured")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	migrator, e := Open(ctx, migratorDSN)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if e = migrator.Migrate(ctx); e != nil {
-		migrator.Close()
-		t.Fatal(e)
-	}
-	defer migrator.Close()
-	var suffix [8]byte
-	if _, e = rand.Read(suffix[:]); e != nil {
-		t.Fatal(e)
-	}
-	tenant := "test-" + hex.EncodeToString(suffix[:])
-	key := randomKey(t)
-	_, e = migrator.pool.Exec(ctx, `INSERT INTO zalgps_v2.tenants(id) VALUES($1) ON CONFLICT DO NOTHING`, tenant)
-	if e != nil {
-		t.Fatal(e)
-	}
-	_, e = migrator.pool.Exec(ctx, `INSERT INTO zalgps_v2.devices(tenant_id,device_id,token_hash) VALUES($1,'device',$2) ON CONFLICT DO NOTHING`, tenant, key[:])
-	if e != nil {
-		t.Fatal(e)
-	}
-	_, e = migrator.pool.Exec(ctx, `INSERT INTO zalgps_v2.device_inbox(tenant_id,device_id,event_key,accepted_seq,payload,status,received_at,next_retry_at)
-		VALUES($1,'device',decode('0000000000000000000000000000000000000000000000000000000000000010','hex'),10,
-		'{"fix_time":"`+time.Now().UTC().Format(time.RFC3339Nano)+`","received_at":"`+time.Now().UTC().Format(time.RFC3339Nano)+`","latitude":7.0,"longitude":8.0,"speed_kph":0}',
-		'pending',`+time.Now().UTC().Format(time.RFC3339Nano)+`,`+time.Now().UTC().Format(time.RFC3339Nano)+`)`, tenant)
-	if e != nil {
-		t.Fatal(e)
-	}
-	runtime, e := Open(ctx, runtimeDSN)
-	if e != nil {
-		t.Fatal(e)
-	}
-	defer runtime.Close()
+	dbs := roleTestDB(t)
+	ctx, runtime, provisioner := dbs.ctx, dbs.runtime, dbs.provisioner
+	var e error
+	// The authorization decision precedes row processing; an isolated empty
+	// migrated database is sufficient for these negative privilege checks.
+
 	_, e = runtime.ClaimOutbox(ctx, "worker1", 10, 3, time.Second)
 	if e == nil {
 		t.Fatal("runtime should not claim outbox")
@@ -686,11 +646,6 @@ func TestPostgresWorkerFunctionACL(t *testing.T) {
 	if !errors.As(e, &pgErr) || pgErr.Code != "42501" {
 		t.Fatalf("runtime deny drain: %v", e)
 	}
-	provisioner, e := Open(ctx, provisionerDSN)
-	if e != nil {
-		t.Fatal(e)
-	}
-	defer provisioner.Close()
 	_, e = provisioner.ClaimOutbox(ctx, "worker1", 10, 3, time.Second)
 	if e == nil {
 		t.Fatal("provisioner should not claim outbox")

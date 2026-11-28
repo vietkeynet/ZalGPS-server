@@ -150,9 +150,14 @@ func (p *Postgres) DrainInbox(ctx context.Context, limit, maxAttempts int, retry
 	results := make([]DrainResult, 0)
 	for rows.Next() {
 		var r DrainResult
-		if err = rows.Scan(&r.TenantID, &r.DeviceID, &r.EventID, &r.Outcome); err != nil {
+		var eventID []byte
+		if err = rows.Scan(&r.TenantID, &r.DeviceID, &eventID, &r.Outcome); err != nil {
 			return nil, err
 		}
+		if len(eventID) != len(r.EventID) {
+			return nil, errors.New("invalid inbox event identity length")
+		}
+		copy(r.EventID[:], eventID)
 		results = append(results, r)
 	}
 	return results, rows.Err()
@@ -167,9 +172,15 @@ func (p *Postgres) ClaimOutbox(ctx context.Context, worker string, limit, maxAtt
 	events := make([]OutboxEvent, 0)
 	for rows.Next() {
 		var e OutboxEvent
-		if err = rows.Scan(&e.TenantID, &e.DeviceID, &e.EventID, &e.PositionID, &e.Generation); err != nil {
+		var eventID, positionID []byte
+		if err = rows.Scan(&e.TenantID, &e.DeviceID, &eventID, &positionID, &e.Generation); err != nil {
 			return nil, err
 		}
+		if len(eventID) != len(e.EventID) || len(positionID) != len(e.PositionID) {
+			return nil, errors.New("invalid outbox identity length")
+		}
+		copy(e.EventID[:], eventID)
+		copy(e.PositionID[:], positionID)
 		events = append(events, e)
 	}
 	return events, rows.Err()

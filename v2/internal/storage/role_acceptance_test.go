@@ -321,7 +321,7 @@ func TestWorkerIndependentDeviceProgress(t *testing.T) {
 
 func TestWorkerOutboxBackpressure(t *testing.T) {
 	dbs := roleTestDB(t)
-	ctx, migrator, provisioner, worker := dbs.ctx, dbs.migrator, dbs.provisioner, dbs.worker
+	ctx, migrator, provisioner, worker, runtime := dbs.ctx, dbs.migrator, dbs.provisioner, dbs.worker, dbs.runtime
 	var suffix [8]byte
 	var err error
 	if _, err = rand.Read(suffix[:]); err != nil {
@@ -349,26 +349,24 @@ func TestWorkerOutboxBackpressure(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	lat, lon := 1.0, 2.0
-	newPosition := ingest.Position{FixTime: now.Add(time.Second), Latitude: &lat, Longitude: &lon}
-	if accepted, err := (&Postgres{worker.pool}).Accept(ctx, key, newPosition, now.Add(time.Second)); err == nil || accepted || err.Error() != "inbox backlog full" {
-		t.Fatalf("outbox backlog should reject admission: accepted=%v err=%v", accepted, err)
-	}
-	claimed, err := worker.ClaimOutbox(ctx, "worker", 10, 5, time.Second)
-	if err != nil || len(claimed) > 10 {
-		t.Fatalf("claim respects limit: %d %v", len(claimed), err)
-	}
-	for _, e := range claimed {
-		if ok, err := worker.CompleteOutbox(ctx, tenant, "device", e.EventID, "worker", e.Generation); err != nil || !ok {
-			t.Fatalf("complete: %v %v", ok, err)
-		}
-	}
-	claimed2, err := worker.ClaimOutbox(ctx, "worker", 10, 5, time.Second)
-	if err != nil {
+	if _, err = migrator.pool.Exec(ctx, "UPDATE zalgps_v2.devices SET accepted_seq=$1 WHERE tenant_id=$2 AND device_id='device'", inboxBacklogCap, tenant); err != nil {
 		t.Fatal(err)
 	}
-	if len(claimed)+len(claimed2) > 50 {
-		t.Fatal("should not exceed backlog")
+	lat, lon := 1.0, 2.0
+	newPosition := ingest.Position{FixTime: now.Add(time.Second), Latitude: &lat, Longitude: &lon}
+	if accepted, err := runtime.Accept(ctx, key, newPosition, now.Add(time.Second)); err == nil || accepted || err.Error() != "inbox backlog full" {
+		t.Fatalf("outbox backlog should reject admission: accepted=%v err=%v", accepted, err)
+	}
+	claimed, err := worker.ClaimOutbox(ctx, "worker", 10, 5, time.Minute)
+	if err != nil || len(claimed) != 1 || claimed[0].TenantID != tenant || claimed[0].DeviceID != "device" {
+		t.Fatalf("single device head claim: %v %v", claimed, err)
+	}
+	e := claimed[0]
+	if ok, err := worker.CompleteOutbox(ctx, tenant, "device", e.EventID, "worker", e.Generation); err != nil || !ok {
+		t.Fatalf("complete: %v %v", ok, err)
+	}
+	if ok, err := runtime.Accept(ctx, key, newPosition, now.Add(time.Second)); err != nil || !ok {
+		t.Fatalf("admission did not reopen after delivery: %v %v", ok, err)
 	}
 }
 
