@@ -18,3 +18,38 @@ for case in cases:
     if accepted != case["accepted"]:
         raise AssertionError(case["name"])
 print(f"{len(cases)}/{len(cases)} synthetic configuration cases PASS")
+
+spec = json.loads((ROOT / "openapi.json").read_text())
+schemas = spec["components"]["schemas"]
+assert schemas["ConfigRevision"] == {k: v for k, v in schema.items() if k not in ("$schema", "title")}
+for item in schemas.values():
+    Draft202012Validator.check_schema(item)
+api_cases = json.loads((ROOT / "api-cases.json").read_text())
+for case in api_cases:
+    check = validators.extend(Draft202012Validator, type_checker=exact)(
+        schemas[case["schema"]], format_checker=Draft202012Validator.FORMAT_CHECKER)
+    assert check.is_valid(case["payload"]) == case["accepted"], case["name"]
+operations = set()
+for path, methods in spec["paths"].items():
+    for method, operation in methods.items():
+        assert operation["operationId"] not in operations
+        operations.add(operation["operationId"])
+        expected = [] if path == "/v2/client/enroll" else [
+            {"operatorBearer" if path.startswith("/v2/management/") else "installationBearer": []}]
+        assert operation["security"] == expected, path
+        for status, response in operation["responses"].items():
+            assert response["headers"]["Cache-Control"]["schema"]["const"] == "no-store"
+            if status == "204":
+                assert "content" not in response
+def check_refs(node):
+    if isinstance(node, dict):
+        if "$ref" in node:
+            assert node["$ref"].startswith("#/components/schemas/")
+            assert node["$ref"].split("/")[-1] in schemas
+        for value in node.values():
+            check_refs(value)
+    elif isinstance(node, list):
+        for value in node:
+            check_refs(value)
+check_refs(spec)
+print(f"{len(api_cases)}/{len(api_cases)} API payload cases PASS; {len(operations)} operation security/ref checks PASS")

@@ -1,0 +1,201 @@
+[
+  {
+    "schema": "Ack",
+    "name": "applied",
+    "payload": {
+      "revision": 2,
+      "status": "applied",
+      "reason": "none"
+    },
+    "accepted": true
+  },
+  {
+    "schema": "Ack",
+    "name": "bad status",
+    "payload": {
+      "revision": 2,
+      "status": "force",
+      "reason": "none"
+    },
+    "accepted": false
+  },
+  {
+    "schema": "Ack",
+    "name": "extra device scope",
+    "payload": {
+      "revision": 2,
+      "status": "applied",
+      "reason": "none",
+      "deviceId": "synthetic"
+    },
+    "accepted": false
+  },
+  {
+    "schema": "Diagnostics",
+    "name": "bounded metrics",
+    "payload": {
+      "schema": 1,
+      "capturedAt": "2026-01-01T00:00:00Z",
+      "appVersionCode": 164,
+      "pendingPositions": 5,
+      "batteryPercent": 80
+    },
+    "accepted": true
+  },
+  {
+    "schema": "Diagnostics",
+    "name": "no coordinates",
+    "payload": {
+      "schema": 1,
+      "capturedAt": "2026-01-01T00:00:00Z",
+      "appVersionCode": 164,
+      "pendingPositions": 5,
+      "batteryPercent": 80,
+      "latitude": 0
+    },
+    "accepted": false
+  },
+  {
+    "schema": "Diagnostics",
+    "name": "invalid battery",
+    "payload": {
+      "schema": 1,
+      "capturedAt": "2026-01-01T00:00:00Z",
+      "appVersionCode": 164,
+      "pendingPositions": 5,
+      "batteryPercent": 101
+    },
+    "accepted": false
+  },
+  {
+    "schema": "Diagnostics",
+    "name": "no raw logs",
+    "payload": {
+      "schema": 1,
+      "capturedAt": "2026-01-01T00:00:00Z",
+      "appVersionCode": 164,
+      "pendingPositions": 5,
+      "batteryPercent": 80,
+      "logs": "synthetic"
+    },
+    "accepted": false
+  },
+  {
+    "schema": "Enrollment",
+    "name": "consent bound synthetic fixture",
+    "payload": {
+      "activationCode": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "installationId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "consent": true,
+      "mode": "link"
+    },
+    "accepted": true
+  },
+  {
+    "schema": "Enrollment",
+    "name": "no consent",
+    "payload": {
+      "activationCode": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "installationId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "consent": false,
+      "mode": "link"
+    },
+    "accepted": false
+  },
+  {
+    "schema": "Enrollment",
+    "name": "no token from identity",
+    "payload": {
+      "activationCode": "device-id",
+      "installationId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "consent": true,
+      "mode": "link"
+    },
+    "accepted": false
+  },
+  {
+    "schema": "ConfigAssignment",
+    "name": "valid assignment",
+    "payload": {
+      "installationId": "synthetic",
+      "expectedRevision": 1,
+      "settings": {
+        "interval": 30
+      }
+    },
+    "accepted": true
+  },
+  {
+    "schema": "ConfigAssignment",
+    "name": "forbidden field",
+    "payload": {
+      "installationId": "synthetic",
+      "expectedRevision": 1,
+      "settings": {
+        "tracking": true
+      }
+    },
+    "accepted": false
+  },
+  {
+    "schema": "ReleaseArtifact",
+    "name": "synthetic signed release metadata",
+    "payload": {
+      "schema": 1,
+      "applicationId": "org.traccar.client",
+      "certificateSha256": "1779fcc58da759bb71b1b65995039fa1cab6205361d53095005565e8dc52367f",
+      "version": "10.2.0-beta.6",
+      "versionCode": 164,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "size": 70000000,
+      "apkUrl": "https://github.com/minhtuancn/traccar-client/releases/download/v10.2.0-beta.6/zalgps-10.2.0-beta.6.apk"
+    },
+    "accepted": true
+  },
+  {
+    "schema": "ReleaseArtifact",
+    "name": "foreign URL",
+    "payload": {
+      "schema": 1,
+      "applicationId": "org.traccar.client",
+      "certificateSha256": "1779fcc58da759bb71b1b65995039fa1cab6205361d53095005565e8dc52367f",
+      "version": "10.2.0-beta.6",
+      "versionCode": 164,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "size": 70000000,
+      "apkUrl": "https://example.invalid/app.apk"
+    },
+    "accepted": false
+  },
+  {
+    "schema": "ReleaseArtifact",
+    "name": "wrong signer",
+    "payload": {
+      "schema": 1,
+      "applicationId": "org.traccar.client",
+      "certificateSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "version": "10.2.0-beta.6",
+      "versionCode": 164,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "size": 70000000,
+      "apkUrl": "https://github.com/minhtuancn/traccar-client/releases/download/v10.2.0-beta.6/zalgps-10.2.0-beta.6.apk"
+    },
+    "accepted": false
+  },
+  {
+    "schema": "ReleaseArtifact",
+    "name": "draft flag not accepted",
+    "payload": {
+      "schema": 1,
+      "applicationId": "org.traccar.client",
+      "certificateSha256": "1779fcc58da759bb71b1b65995039fa1cab6205361d53095005565e8dc52367f",
+      "version": "10.2.0-beta.6",
+      "versionCode": 164,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "size": 70000000,
+      "apkUrl": "https://github.com/minhtuancn/traccar-client/releases/download/v10.2.0-beta.6/zalgps-10.2.0-beta.6.apk",
+      "draft": true
+    },
+    "accepted": false
+  }
+]
