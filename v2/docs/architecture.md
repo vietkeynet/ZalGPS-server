@@ -14,6 +14,9 @@ Native HTTPS token/mTLS ingestion, per-device credential rotation; legacy IMEI-o
 ## Product surfaces
 Core self-host; cloud fleet/asset; personal tracking; enterprise on-prem and API; Android/iOS tracker and manager; web admin (Next.js, TypeScript, MapLibre, charts); desktop PWA first; authorized desktop agent later; dealer portal (white-label, customer, subscription); provisioning utility for OEM model/firmware profiles; QR claim one-time secrets, SIM/APN configuration, bench test, assignment, activation, RMA/revocation. Video separate service with signed URLs; not in initial scope.
 
+## Client control plane
+The approved [Client control-plane ADR](client-control-plane.md) adds installation identity/consent, enrollment, scoped config revisions, signed release catalog, and diagnostic status as modules of the same Go V2 management API and web dashboard. PostgreSQL and existing authorization boundaries remain authoritative; no browser direct SQL, no second configuration authority and no changes to telemetry ACK semantics.
+
 ## Compatibility stages
 1. Inventory legacy ports, device catalog, API, fixtures and unit conversions; replay fixtures against legacy; build Go durable inbox, registry and simulator. Native HTTPS, then OsmAnd compatibility.
 2. GT06 variants, Teltonika Codec 8/8E, GPS103/TK103, H02; then Queclink, JT/T 808, Meitrack, Ruptela, Suntech, MQTT and vendor APIs. Select based on actual inventory. Separate TCP/UDP, frame/CRC/ACK, commands and IO support; unit, fuzz, fragmented/coalesced packets, replay and physical device matrix. No broad claims without evidence.

@@ -3,7 +3,7 @@
 ## Read order
 1. Root AGENTS.md and SECURITY.md; this file.
 2. TODO.md (authoritative task statuses and dependencies), ROADMAP.md.
-3. docs/architecture.md, docs/deployment.md, docs/acceptance.md, docs/protocol-matrix.md.
+3. docs/architecture.md, docs/deployment.md, docs/acceptance.md, docs/protocol-matrix.md, [docs/client-control-plane.md](docs/client-control-plane.md).
 4. Current git branch, HEAD, diff, CI and previous private handoff (authorized workspace only).
 
 ## Roles
@@ -17,6 +17,9 @@ Coordinator owns task sequencing and integration; Security reviewer owns threat 
 - Commit only reviewed allowlisted files, not git add -A in a mixed workspace. Preserve attribution/license. No force push. Before push, fetch and confirm expected branch head. Keep private evidence out of commit and PR. CI must be green on exact tested SHA before acceptance.
 - Update task status, evidence and handoff. If blocked, state exact blocker, impact and next safe action. Do not create a new PR merely to restate a blocker. No auto merge/deploy without release gate and approval.
 - Never mark hardware VERIFIED without model/firmware/transport tests; never label compliance CERTIFIED without applicable documentation. No stealth tracking or vehicle immobilization in MVP.
+
+## Cross-repository coordination
+- Product-owner decision: V2 owns provisioning, remote configuration, release catalog, diagnostics and the unified Next.js dashboard. The mobile Client repository owns app behavior, consent, local validation, installation and tracking. Read the control-plane ADR and CTRL tasks before changing either contract. Python/SQLite is reference only; no competing production API or separate dashboard. Contract-only work may overlap DB-04 in a separate worktree; coordinator owns dependency and schema decisions. Keep existing production unchanged until explicit approval.
 
 ## Status
 DONE = acceptance evidence for defined scope; READY = dependencies met; TODO = not started; IN_PROGRESS = assigned and active; BLOCKED = specific dependency/risk; VERIFIED = independently tested claim (not a task status). CI PASS is not production approval.

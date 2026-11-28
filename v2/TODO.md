@@ -30,6 +30,11 @@ Baseline 2026-11-27: implementation commit 8c245ce2b47e05cf427e7c6e73de227728276
 | WEB-02 | P1 | TODO | WEB-01, FLEET-01 | Web | Geofence editor, alerts/reports/export, localization, responsive access control |
 | MOB-01 | P1 | TODO | API-01, API-02 | Mobile | Flutter Manager: authorized map/history/alerts, session revocation; Android/iOS tests |
 | MOB-02 | P1 | TODO | CORE-01, PROTO-02 | Mobile | Flutter/native Client: opt-in permissions, visible background tracking, stop/pause, encrypted offline queue, retries and battery tests |
+| CTRL-01 | P1 | READY | DB-02, SEC-03 | Coordinator/Core/Mobile | Review shared versioned OpenAPI/JSON Schema, synthetic contract fixtures and ownership with Client repo; contract-only in separate worktree, no production or schema changes; [ADR](docs/client-control-plane.md) |
+| CTRL-02 | P1 | TODO | CTRL-01, AUTH-01, API-01 | Core/Security | Go/PostgreSQL scoped provisioning/link, opt-in installation credential, config revision/ack, release catalog and bounded diagnostics; RLS, revoke, audit, fail-closed authorization tests |
+| CTRL-03 | P1 | TODO | CTRL-01, WEB-01 | Web/QA | Extend existing Next.js dashboard with management pages, mock first; bind live APIs only after CTRL-02; tenant RBAC and accessibility/E2E |
+| CTRL-04 | P1 | TODO | CTRL-02, MOB-02 | Mobile/QA | Integrate existing Client repo with versioned API; consent, replay/rollback, offline queue and identity preservation, signed APK check, explicit Stop/installer tests |
+| CTRL-05 | P1 | TODO | CTRL-02, CTRL-03, CTRL-04, MIG-01, OPS-02 | Coordinator/Ops/QA | Staging parity, backup/restore, device migration and rollback, one config authority; explicit approval before any production cutover |
 | DESK-01 | P2 | TODO | WEB-01 | Web/Mobile | PWA management first; only opt-in desktop location with accuracy, if product requires |
 | HW-01 | P2 | TODO | PROTO-03, PROTO-04, API-01 | Hardware | Physical-device lab matrix, model/firmware, SIM/APN, QR one-time claim, bench test and provisioning profile; private evidence |
 | DEAL-01 | P2 | TODO | AUTH-01, API-01, HW-01 | Product/Core | Dealer hierarchy, inventory, orders, device activation, warranty/RMA; delegated access only |
@@ -48,6 +53,7 @@ Baseline 2026-11-27: implementation commit 8c245ce2b47e05cf427e7c6e73de227728276
 2. DB-01 and OPS-01 may be developed in independent worktrees; coordinate schema and deployment contract.
 3. DB-02 then DB-04; DB-03 after migration contract. QA independently verifies database privileges, durable acceptance, restart and restore.
 4. Only then advance CORE-01 and PROTO-01. No hardware compatibility marketing until verified.
+5. CTRL-01 contract-only work can proceed in an independent worktree alongside DB-04; implementation and production gates remain as listed. Do not interrupt the active DB task.
 
 ## Evidence policy
 Record task ID, SHA, CI URL, test command/result, risk, and rollback. Do not mark DONE because code exists. Security scans are not proof of absence of vulnerabilities. Keep internal findings, hardware identifiers, network addresses and real data outside Git. Update TODO rather than creating duplicate issues.

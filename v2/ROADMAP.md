@@ -32,6 +32,9 @@ One platform, separate Device, Asset, time-bound Assignment, Tenant, User/Member
 | Enterprise | on-prem deployment and API | OIDC/SSO, ERP/TMS/WMS, SLA and custom policies |
 | Vision | out of MVP | separate media pipeline, consent, signed URLs, retention |
 
+## Unified client management
+Product-owner-approved direction: extend the existing V2 Go management API and Next.js dashboard with provisioning/link, configuration profiles and revisions, signed APK release catalog and opt-in diagnostics. The mobile Client retains local consent, validation, queue, tracking and OS installation confirmation. See [Client control-plane ADR](docs/client-control-plane.md) and CTRL tasks. No duplicate dashboard, no separate long-lived Python API, no production cutover before existing gates. Contract and mock work may run independently while DB-04 is active.
+
 ## Priorities and dependencies
 M0 security gates -> M1 DB/identity/durability -> M2 codecs and simulator; M3 management API may overlap only after shared schema/identity contracts freeze. Web/mobile consume the versioned API, not tables. Dealer/billing depends on authorization and device lifecycle; no feature flag may grant cross-tenant data. M8 begins with synthetic staging after M1 and expands to real pilot only after M2–M4 gates. Production requires explicit approval. M9 scales only after profiling. Market/legal requirements are validated for actual device and jurisdiction before sale; compatibility is not certification.
 

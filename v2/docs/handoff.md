@@ -9,3 +9,6 @@ Task ID and objective; required reading; baseline SHA; allowed files; dependenci
 
 ## Handoff maintenance
 Update this summary only when milestone or active queue changes. TODO remains source of truth. Public handoff contains generic status only. Each agent checks current HEAD/CI before starting; never blindly reuse stale SHA.
+
+## Approved cross-project direction (2026-11-28)
+Read [client-control-plane ADR](client-control-plane.md) and CTRL-01–CTRL-05 in TODO before taking management work. Contract-only CTRL-01 is READY independently of DB-04. Existing DB task remains active; no production changes or duplicate dashboard authorized. Coordinate with the Client development PR and use exact SHAs, not stale handoff status.
