@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ZalGPS client configuration revision v1 (draft)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "revision",
+    "settings"
+  ],
+  "properties": {
+    "schema": {
+      "type": "integer",
+      "const": 1
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "interval": {
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 3600
+        },
+        "distance": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 1000
+        },
+        "heartbeat": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 3600
+        },
+        "sync_batch_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "sync_batch_interval": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 3600
+        },
+        "heartbeat_max_age": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 900
+        },
+        "accuracy": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "sync_mode": {
+          "type": "string",
+          "enum": [
+            "instant",
+            "batch",
+            "offline"
+          ]
+        },
+        "adaptive_tracking": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

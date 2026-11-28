@@ -19,6 +19,8 @@ Extend WEB-01/WEB-02, not a new dashboard: device and assignment inventory, one-
 
 ## Proposed contracts (not implemented)
 
+First review draft: [configuration schema and shared fixtures](../contracts/client-control/v1/README.md). CTRL-01 remains in progress.
+
 CTRL-01 owns a versioned OpenAPI/JSON Schema contract, error vocabulary, mock fixtures and compatibility matrix. Names below are proposed and must be reviewed against API-01 rather than implemented as a second API namespace.
 
 - Operator endpoints under the V2 management API: issue one-time enrollment/link request, revoke installation credential, create versioned configuration, assign approved profile, inspect revision/ack, manage release metadata, read scoped diagnostics and audit. Authenticate through AUTH-01; enforce separate tenant/device permissions per operation. Public IDs and device model are never credentials.

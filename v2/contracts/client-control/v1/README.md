@@ -1,0 +1,18 @@
+# Client control-plane contract v1 — review draft
+
+CTRL-01, contract-only. This directory is not a running API, migration, or deployment. Align with API-01 and AUTH-01 before implementing. Owner: Go V2. Consumer: Flutter Client and existing Next.js dashboard. [ADR](../../../docs/client-control-plane.md).
+
+## Configuration revision
+
+The draft JSON Schema and synthetic cases align with the Client's Python and Dart validators at the referenced development branch. Integers must be exact JSON integers (no bool or floating-point representation). Revision is scoped to an authorized installation, strictly increases and is bounded by JavaScript safe integer. A patch must be nonempty and may only change the nine listed settings. Units: interval/heartbeat/batch interval/heartbeat max age seconds, distance metres, batch size count. The bounds are initial policy, not validated device performance promises.
+
+| Proposed operation | Semantics |
+| --- | --- |
+| GET /v2/client/config?afterRevision=N | Device credential only; next ordered patch, HTTP 200, or 204 no change. Never skip pending partial patches. No caller-supplied tenant/device ID. |
+| POST /v2/client/config/ack | Device credential only; idempotent status for a delivered revision, applied/rejected/deferred; no raw settings, secrets or GPS in errors. |
+| POST /v2/management/config-revisions | Authorized operator only; tenant and installation assignment validated by server. Requires expected revision for conflict handling. |
+| GET /v2/management/config-status | Authorized operator only; scoped desired/applied status, timestamp, stale/unknown shown distinctly. |
+
+Proposed paths are not frozen. Credential, enrollment, authorization, acknowledgement, release and diagnostics contracts remain subject to review. This first increment deliberately defines only configuration payloads and negative fixtures. Local consent and Stop always win. Rollback is a new forward revision; retain last-known-good config and do not silently restart tracking. No automatic apply until the client can prove atomicity and preservation of identity/queue. The API must impose request size/rate limits and no-store caching. Use synthetic data only.
+
+Run locally from v2 with Python 3 and jsonschema already installed: python3 contracts/client-control/v1/verify.py . The checker verifies schema plus revision monotonicity and exact integer representation. It is not authorization, integration, or security acceptance.
