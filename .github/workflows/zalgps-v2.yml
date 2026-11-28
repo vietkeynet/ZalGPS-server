@@ -53,18 +53,20 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -d zalgps_ci -c 'CREATE EXTENSION IF NOT EXISTS postgis;'
           version=$(psql -X -At -v ON_ERROR_STOP=1 -d zalgps_ci -c "SELECT extversion FROM pg_extension WHERE extname = 'postgis' AND extversion ~ '^[0-9]+\\.[0-9]+\\.[0-9]+(\\+[A-Za-z0-9.-]+)?$' AND string_to_array(split_part(extversion, '+', 1), '.')::int[] >= ARRAY[3,5,2] AND string_to_array(split_part(extversion, '+', 1), '.')::int[] < ARRAY[4,0,0];")
           test -n "$version"
-          for role in MIGRATOR PROVISIONER RUNTIME; do
+          for role in MIGRATOR PROVISIONER RUNTIME WORKER; do
             value=$(openssl rand -hex 24)
             echo "::add-mask::$value"
             echo "ZALGPS_${role}_DATABASE_URL=postgres://zalgps_${role,,}:$value@127.0.0.1:$PGPORT/zalgps_ci?sslmode=disable" >> "$GITHUB_ENV"
             export "${role}_PASSWORD=$value"
           done
           echo "ZALGPS_TEST_DATABASE_URL=postgres://zalgps_migrator:$MIGRATOR_PASSWORD@127.0.0.1:$PGPORT/zalgps_ci?sslmode=disable" >> "$GITHUB_ENV"
-          psql -X -v ON_ERROR_STOP=1 -v migrator="$MIGRATOR_PASSWORD" -v provisioner="$PROVISIONER_PASSWORD" -v runtime="$RUNTIME_PASSWORD" <<'SQL'
+          psql -X -v ON_ERROR_STOP=1 -v migrator="$MIGRATOR_PASSWORD" -v provisioner="$PROVISIONER_PASSWORD" -v runtime="$RUNTIME_PASSWORD" -v worker="$WORKER_PASSWORD" <<'SQL'
           CREATE ROLE zalgps_functions NOLOGIN;
           CREATE ROLE zalgps_migrator LOGIN CREATEDB PASSWORD :'migrator';
           CREATE ROLE zalgps_provisioner LOGIN PASSWORD :'provisioner';
           CREATE ROLE zalgps_runtime LOGIN PASSWORD :'runtime';
+          CREATE ROLE zalgps_worker LOGIN PASSWORD :'worker';
+          -- zalgps_worker stays unprivileged: no role membership, no grants here; schema/database CONNECT/USAGE come from the migration (DB-04).
           GRANT zalgps_functions TO zalgps_migrator;
           CREATE ROLE zalgps_test_schema_create NOLOGIN;
           GRANT zalgps_test_schema_create TO zalgps_runtime;

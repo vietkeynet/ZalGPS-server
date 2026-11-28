@@ -76,6 +76,97 @@ func migrationDBWithTemplate(t *testing.T, template string, requirePostGIS bool)
 	return ctx, p
 }
 
+type roleTestDatabases struct {
+	ctx                                    context.Context
+	migrator, runtime, provisioner, worker *Postgres
+	admin                                  *pgx.Conn
+	name                                   string
+}
+
+func roleTestDB(t *testing.T) *roleTestDatabases {
+	t.Helper()
+	adminDSN := os.Getenv("ZALGPS_TEST_DATABASE_URL")
+	roles := map[string]string{
+		"migrator":    os.Getenv("ZALGPS_MIGRATOR_DATABASE_URL"),
+		"runtime":     os.Getenv("ZALGPS_RUNTIME_DATABASE_URL"),
+		"provisioner": os.Getenv("ZALGPS_PROVISIONER_DATABASE_URL"),
+		"worker":      os.Getenv("ZALGPS_WORKER_DATABASE_URL"),
+	}
+	if adminDSN == "" {
+		if os.Getenv("ZALGPS_REQUIRE_ROLE_TESTS") == "1" {
+			t.Fatal("required disposable integration database not configured")
+		}
+		t.Skip("disposable integration database not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	t.Cleanup(cancel)
+	adminConfig, err := pgx.ParseConfig(adminDSN)
+	if err != nil {
+		t.Fatal("invalid test admin DSN")
+	}
+	admin, err := pgx.ConnectConfig(ctx, adminConfig)
+	if err != nil {
+		t.Fatal("cannot connect to test admin DB")
+	}
+	var suffix [8]byte
+	if _, err = rand.Read(suffix[:]); err != nil {
+		_ = admin.Close(ctx)
+		t.Fatal(err)
+	}
+	name := "zalgps_role_test_" + hex.EncodeToString(suffix[:])
+	if _, err = admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()+" TEMPLATE template1"); err != nil {
+		_ = admin.Close(ctx)
+		t.Fatal(err)
+	}
+	dbs := &roleTestDatabases{ctx: ctx, admin: admin, name: name}
+	t.Cleanup(func() {
+		for _, p := range []*Postgres{dbs.worker, dbs.provisioner, dbs.runtime, dbs.migrator} {
+			if p != nil {
+				p.Close()
+			}
+		}
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if _, err := admin.Exec(cleanupCtx, "DROP DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
+			t.Errorf("cleanup role test database: %v", err)
+		}
+		_ = admin.Close(cleanupCtx)
+	})
+	openRole := func(role string) *Postgres {
+		dsn := roles[role]
+		if dsn == "" {
+			t.Fatalf("%s role DSN required", role)
+		}
+		cfg, err := pgx.ParseConfig(dsn)
+		if err != nil {
+			t.Fatalf("invalid %s role DSN", role)
+		}
+		cfg.Database = name
+		poolCfg, err := pgxpool.ParseConfig(dsn)
+		if err != nil {
+			t.Fatalf("invalid %s role DSN", role)
+		}
+		poolCfg.ConnConfig.Database = cfg.Database
+		pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
+		if err != nil {
+			t.Fatalf("cannot connect %s role to disposable DB: %v", role, err)
+		}
+		return &Postgres{pool}
+	}
+	dbs.migrator = openRole("migrator")
+	dbs.runtime = openRole("runtime")
+	dbs.provisioner = openRole("provisioner")
+	dbs.worker = openRole("worker")
+	var hasPostGIS bool
+	if err := dbs.migrator.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_extension WHERE extname='postgis')").Scan(&hasPostGIS); err != nil || !hasPostGIS {
+		t.Fatal("role test database template must include PostGIS")
+	}
+	if err := dbs.migrator.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return dbs
+}
+
 func TestPostGISMigrationUpgradeBackfill(t *testing.T) {
 	ctx, p := migrationDB(t)
 	ms, e := migrations()
@@ -281,5 +372,4 @@ func TestVersionedMigrations(t *testing.T) {
 			t.Fatal("empty existing ledger accepted")
 		}
 	})
-
 }

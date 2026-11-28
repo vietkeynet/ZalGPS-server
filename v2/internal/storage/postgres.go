@@ -6,17 +6,36 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"regexp"
+	"time"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/vietkeynet/ZalGPS-server/v2/internal/ingest"
-	"regexp"
-	"time"
 )
 
-var idPattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+const inboxBacklogCap = 1000
 
 type Postgres struct{ pool *pgxpool.Pool }
+
+type OutboxEvent struct {
+	TenantID   string
+	DeviceID   string
+	EventID    [32]byte
+	PositionID [32]byte
+	Generation int64
+}
+
+type DrainResult struct {
+	TenantID string
+	DeviceID string
+	EventID  [32]byte
+	Outcome  string
+}
+
+var idPattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
 func Open(ctx context.Context, dsn string) (*Postgres, error) {
 	if dsn == "" {
@@ -79,10 +98,14 @@ func authenticationError(err error) error {
 	return err
 }
 
+// Accept fingerprints the normalized Position JSON: absent optional pointers
+// differ from explicit zero values, so nil SpeedKPH and SpeedKPH=0 are distinct events.
+// Keep this representation stable across retries; changing it requires an identity migration.
 func (p *Postgres) Accept(ctx context.Context, key [32]byte, pos ingest.Position, received time.Time) (bool, error) {
 	if pos.Latitude == nil || pos.Longitude == nil {
 		return false, errors.New("missing position")
 	}
+	pos.FixTime = pos.FixTime.UTC()
 	b, err := json.Marshal(pos)
 	if err != nil {
 		return false, err
@@ -93,15 +116,75 @@ func (p *Postgres) Accept(ctx context.Context, key [32]byte, pos ingest.Position
 		return false, err
 	}
 	defer tx.Rollback(context.Background())
-	var inserted bool
-	err = tx.QueryRow(ctx, "SELECT zalgps_v2.accept_position($1,$2,$3,$4,$5,$6,$7)", key[:], pos.FixTime, received, fingerprint[:], *pos.Latitude, *pos.Longitude, pos.SpeedKPH).Scan(&inserted)
+	if _, err = tx.Exec(ctx, "SET LOCAL synchronous_commit = on"); err != nil {
+		return false, err
+	}
+	var result string
+	err = tx.QueryRow(ctx, `SELECT zalgps_v2.accept_position_inbox($1,$2,$3,$4,$5,$6,$7,$8)`,
+		key[:], pos.FixTime, received, fingerprint[:], *pos.Latitude, *pos.Longitude, pos.SpeedKPH, inboxBacklogCap).Scan(&result)
 	if err != nil {
 		return false, authenticationError(err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return false, err
 	}
-	return inserted, nil
+	switch result {
+	case "accepted":
+		return true, nil
+	case "duplicate":
+		return false, nil
+	case "backpressure":
+		return false, errors.New("inbox backlog full")
+	default:
+		return false, fmt.Errorf("unexpected inbox acceptance result %q", result)
+	}
+}
+
+// DrainInbox replays due pending inbox payloads into positions and outbox atomically.
+func (p *Postgres) DrainInbox(ctx context.Context, limit, maxAttempts int, retryDelay time.Duration) ([]DrainResult, error) {
+	rows, err := p.pool.Query(ctx, `SELECT out_tenant,out_device,out_event,outcome FROM zalgps_v2.drain_positions($1,$2,$3)`, limit, maxAttempts, retryDelay)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	results := make([]DrainResult, 0)
+	for rows.Next() {
+		var r DrainResult
+		if err = rows.Scan(&r.TenantID, &r.DeviceID, &r.EventID, &r.Outcome); err != nil {
+			return nil, err
+		}
+		results = append(results, r)
+	}
+	return results, rows.Err()
+}
+
+func (p *Postgres) ClaimOutbox(ctx context.Context, worker string, limit, maxAttempts int, lease time.Duration) ([]OutboxEvent, error) {
+	rows, err := p.pool.Query(ctx, `SELECT out_tenant,out_device,out_event,out_position,out_generation FROM zalgps_v2.claim_outbox_batch($1,$2,$3,$4)`, worker, limit, lease, maxAttempts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	events := make([]OutboxEvent, 0)
+	for rows.Next() {
+		var e OutboxEvent
+		if err = rows.Scan(&e.TenantID, &e.DeviceID, &e.EventID, &e.PositionID, &e.Generation); err != nil {
+			return nil, err
+		}
+		events = append(events, e)
+	}
+	return events, rows.Err()
+}
+
+func (p *Postgres) CompleteOutbox(ctx context.Context, tenant, device string, event [32]byte, worker string, generation int64) (bool, error) {
+	var completed bool
+	err := p.pool.QueryRow(ctx, `SELECT zalgps_v2.complete_outbox_event($1,$2,$3,$4,$5)`, tenant, device, event[:], worker, generation).Scan(&completed)
+	return completed, err
+}
+
+func (p *Postgres) RetryOutbox(ctx context.Context, tenant, device string, event [32]byte, worker string, generation int64, delay time.Duration) (bool, error) {
+	var retried bool
+	err := p.pool.QueryRow(ctx, `SELECT zalgps_v2.retry_outbox_event($1,$2,$3,$4,$5,$6)`, tenant, device, event[:], worker, generation, delay).Scan(&retried)
+	return retried, err
 }
 
 func (p *Postgres) Latest(ctx context.Context, key [32]byte) (ingest.Record, error) {
@@ -124,32 +207,61 @@ func (p *Postgres) CheckRuntimeSchema(ctx context.Context) error {
 	}
 	var valid bool
 	err := p.pool.QueryRow(ctx, `SELECT
-		current_user='zalgps_runtime' AND session_user='zalgps_runtime'
-		AND EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname=current_user AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication))
-		AND (SELECT count(*) = 2 FROM pg_catalog.pg_proc f JOIN pg_catalog.pg_namespace n ON n.oid=f.pronamespace
-		 WHERE n.nspname='zalgps_v2' AND (f.proname,f.proargtypes::text) IN (
-		 ('accept_position','17 1184 1184 17 701 701 701'),('latest_position','17'))
-		 AND f.prosecdef AND pg_catalog.pg_get_userbyid(f.proowner)='zalgps_functions'
-		 AND 'search_path=pg_catalog, zalgps_v2, pg_temp' = ANY(f.proconfig)
-		 AND pg_catalog.has_function_privilege(current_user, f.oid, 'EXECUTE')
-		 AND f.proacl IS NOT NULL AND NOT EXISTS (
-		   SELECT 1 FROM pg_catalog.aclexplode(f.proacl) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE'))
-		AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_proc f JOIN pg_catalog.pg_namespace n ON n.oid=f.pronamespace
-		 WHERE n.nspname='zalgps_v2' AND f.proname IN ('authenticate_device','enroll_device','rotate_device','revoke_device')
-		 AND pg_catalog.has_function_privilege(current_user, f.oid, 'EXECUTE'))
-		AND (SELECT count(*)=3 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
-		 WHERE n.nspname='zalgps_v2' AND c.relname IN ('tenants','devices','positions') AND c.relrowsecurity AND c.relforcerowsecurity)
-		AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
-		 WHERE n.nspname='zalgps_v2' AND c.relname IN ('tenants','devices','positions')
-		 AND (pg_catalog.has_table_privilege(current_user,c.oid,'SELECT') OR pg_catalog.has_table_privilege(current_user,c.oid,'INSERT')
-		 OR pg_catalog.has_table_privilege(current_user,c.oid,'UPDATE') OR pg_catalog.has_table_privilege(current_user,c.oid,'DELETE')
-		 OR pg_catalog.has_table_privilege(current_user,c.oid,'TRUNCATE') OR pg_catalog.has_table_privilege(current_user,c.oid,'REFERENCES')
-		 OR pg_catalog.has_table_privilege(current_user,c.oid,'TRIGGER')
-		 OR pg_catalog.has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,REFERENCES')))
-		AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname IN ('zalgps_migrator','zalgps_functions','zalgps_provisioner')
-		 AND pg_catalog.pg_has_role(current_user,r.oid,'MEMBER'))
-		AND EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='zalgps_functions' AND NOT (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication))
-		AND NOT pg_catalog.has_schema_privilege(current_user,'zalgps_v2','CREATE')`).Scan(&valid)
+ current_user='zalgps_runtime' AND session_user='zalgps_runtime'
+ AND EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname=current_user AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication))
+ AND (SELECT count(*) = 3 FROM pg_catalog.pg_proc f JOIN pg_catalog.pg_namespace n ON n.oid=f.pronamespace
+  WHERE n.nspname='zalgps_v2' AND (f.proname,f.proargtypes::text) IN (
+  ('accept_position_inbox','17 1184 1184 17 701 701 701 23'),('enqueue_pending_position_inbox','17 1184 1184 17 701 701 701 23'),('latest_position','17'))
+  AND f.prosecdef AND pg_catalog.pg_get_userbyid(f.proowner)='zalgps_functions'
+  AND 'search_path=pg_catalog, zalgps_v2, pg_temp' = ANY(f.proconfig)
+  AND pg_catalog.has_function_privilege(current_user, f.oid, 'EXECUTE')
+  AND f.proacl IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(f.proacl) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE'))
+ AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_proc f JOIN pg_catalog.pg_namespace n ON n.oid=f.pronamespace
+  WHERE n.nspname='zalgps_v2' AND pg_catalog.has_function_privilege(current_user,f.oid,'EXECUTE')
+  AND (f.proname,f.proargtypes::text) NOT IN (('accept_position_inbox','17 1184 1184 17 701 701 701 23'),('enqueue_pending_position_inbox','17 1184 1184 17 701 701 701 23'),('latest_position','17')))
+ AND EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='zalgps_worker' AND rolcanlogin AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication))
+ AND (SELECT count(*)=5 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='zalgps_v2' AND c.relname IN ('tenants','devices','positions','device_inbox','position_outbox') AND c.relrowsecurity AND c.relforcerowsecurity)
+ AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='zalgps_v2' AND c.relname IN ('tenants','devices','positions','device_inbox','position_outbox') AND (pg_catalog.has_table_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR pg_catalog.has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,REFERENCES')))
+ AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname IN ('zalgps_migrator','zalgps_functions','zalgps_provisioner','zalgps_worker') AND pg_catalog.pg_has_role(current_user,r.oid,'MEMBER'))
+ AND EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='zalgps_functions' AND NOT (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication))
+ AND NOT pg_catalog.has_schema_privilege(current_user,'zalgps_v2','CREATE')`).Scan(&valid)
+	if err != nil || !valid {
+		return errors.New("database schema not ready")
+	}
+	return nil
+}
+
+func (p *Postgres) CheckWorkerSchema(ctx context.Context) error {
+	if err := p.CheckSchema(ctx); err != nil {
+		return err
+	}
+	var valid bool
+	err := p.pool.QueryRow(ctx, `SELECT current_user='zalgps_worker' AND session_user='zalgps_worker'
+ AND EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname=current_user AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication))
+ AND (SELECT count(*)=4 FROM pg_catalog.pg_proc f JOIN pg_catalog.pg_namespace n ON n.oid=f.pronamespace
+  WHERE n.nspname='zalgps_v2' AND (f.proname,f.proargtypes::text) IN
+  (('drain_positions','23 23 1186'),('claim_outbox_batch','25 23 1186 23'),('complete_outbox_event','25 25 17 25 20'),('retry_outbox_event','25 25 17 25 20 1186'))
+  AND f.prosecdef AND pg_catalog.pg_get_userbyid(f.proowner)='zalgps_functions'
+  AND 'search_path=pg_catalog, zalgps_v2, pg_temp'=ANY(f.proconfig) AND pg_catalog.has_function_privilege(current_user,f.oid,'EXECUTE')
+	  AND NOT pg_catalog.has_function_privilege('zalgps_runtime',f.oid,'EXECUTE') AND NOT pg_catalog.has_function_privilege('zalgps_provisioner',f.oid,'EXECUTE')
+	  AND f.proacl IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(f.proacl) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE'))
+ AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_proc f JOIN pg_catalog.pg_namespace n ON n.oid=f.pronamespace
+  WHERE n.nspname='zalgps_v2' AND pg_catalog.has_function_privilege(current_user,f.oid,'EXECUTE')
+  AND (f.proname,f.proargtypes::text) NOT IN (('drain_positions','23 23 1186'),('claim_outbox_batch','25 23 1186 23'),('complete_outbox_event','25 25 17 25 20'),('retry_outbox_event','25 25 17 25 20 1186')))
+	 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname IN ('zalgps_migrator','zalgps_functions','zalgps_provisioner','zalgps_runtime') AND pg_catalog.pg_has_role(current_user,r.oid,'MEMBER'))
+ AND EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='zalgps_functions' AND NOT (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication))
+ AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='zalgps_v2'
+  AND c.relname IN ('tenants','devices','positions','device_inbox','position_outbox') AND (c.relrowsecurity IS NOT TRUE OR c.relforcerowsecurity IS NOT TRUE
+  OR pg_catalog.has_table_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR pg_catalog.has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,REFERENCES')))
+ AND (SELECT count(*)=5 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='zalgps_v2' AND c.relname IN ('tenants','devices','positions','device_inbox','position_outbox'))
+	 AND pg_catalog.has_table_privilege(current_user,'zalgps_v2.schema_migrations','SELECT')
+	 AND NOT pg_catalog.has_table_privilege(current_user,'zalgps_v2.schema_migrations','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+	 AND NOT pg_catalog.has_any_column_privilege(current_user,'zalgps_v2.schema_migrations','INSERT,UPDATE,REFERENCES')
+	 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+	  CROSS JOIN LATERAL pg_catalog.aclexplode(COALESCE(c.relacl,pg_catalog.acldefault('r',c.relowner))) a
+	  WHERE n.nspname='zalgps_v2' AND c.relname='schema_migrations' AND a.grantee=0
+	  AND a.privilege_type IN ('INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER'))
+ AND NOT pg_catalog.has_schema_privilege(current_user,'zalgps_v2','CREATE')`).Scan(&valid)
 	if err != nil || !valid {
 		return errors.New("database schema not ready")
 	}

@@ -3,24 +3,25 @@ package main
 import (
 	"context"
 	"errors"
-	"github.com/vietkeynet/ZalGPS-server/v2/internal/ingest"
-	"github.com/vietkeynet/ZalGPS-server/v2/internal/storage"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/vietkeynet/ZalGPS-server/v2/internal/ingest"
+	"github.com/vietkeynet/ZalGPS-server/v2/internal/storage"
 )
 
 func main() {
 	if len(os.Args) != 2 {
-		log.Fatal("usage: zalgpsd migrate|enroll|rotate|revoke|serve")
+		log.Fatal("usage: zalgpsd migrate|enroll|rotate|revoke|serve|worker-drain-once")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	command := os.Args[1]
-	dsnName := map[string]string{"migrate": "ZALGPS_MIGRATOR_DATABASE_URL", "serve": "ZALGPS_RUNTIME_DATABASE_URL", "enroll": "ZALGPS_PROVISIONER_DATABASE_URL", "rotate": "ZALGPS_PROVISIONER_DATABASE_URL", "revoke": "ZALGPS_PROVISIONER_DATABASE_URL"}[command]
+	dsnName := map[string]string{"migrate": "ZALGPS_MIGRATOR_DATABASE_URL", "serve": "ZALGPS_RUNTIME_DATABASE_URL", "worker-drain-once": "ZALGPS_WORKER_DATABASE_URL", "enroll": "ZALGPS_PROVISIONER_DATABASE_URL", "rotate": "ZALGPS_PROVISIONER_DATABASE_URL", "revoke": "ZALGPS_PROVISIONER_DATABASE_URL"}[command]
 	if dsnName == "" {
 		log.Fatal("unknown command")
 	}
@@ -30,7 +31,11 @@ func main() {
 	}
 	defer db.Close()
 	t, d := os.Getenv("ZALGPS_TENANT_ID"), os.Getenv("ZALGPS_DEVICE_ID")
-	switch os.Args[1] {
+	switch command {
+	case "worker-drain-once":
+		if e = db.CheckWorkerSchema(ctx); e == nil {
+			_, e = db.DrainInbox(ctx, 100, 5, time.Second)
+		}
 	case "migrate":
 		e = db.Migrate(ctx)
 	case "enroll", "rotate":
@@ -38,7 +43,7 @@ func main() {
 		if err != nil {
 			log.Fatal("32 random bytes encoded as lowercase hex required")
 		}
-		if os.Args[1] == "enroll" {
+		if command == "enroll" {
 			e = db.Enroll(ctx, t, d, k)
 		} else {
 			e = db.Rotate(ctx, t, d, k)

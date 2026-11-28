@@ -58,19 +58,21 @@ version=$("$pgbin/psql" -X -At -v ON_ERROR_STOP=1 -h "$scratch/socket" -p 5432 -
 CREATE ROLE zalgps_functions NOLOGIN;
 CREATE ROLE zalgps_migrator LOGIN CREATEDB;
 CREATE ROLE zalgps_provisioner LOGIN;
-CREATE ROLE zalgps_runtime LOGIN;
+CREATE ROLE zalgps_worker LOGIN;
 GRANT zalgps_functions TO zalgps_migrator;
 CREATE ROLE zalgps_test_schema_create NOLOGIN;
+CREATE ROLE zalgps_runtime LOGIN;
 GRANT zalgps_test_schema_create TO zalgps_runtime;
 CREATE DATABASE zalgps_test OWNER zalgps_migrator;
 SQL
 version=$("$pgbin/psql" -X -At -v ON_ERROR_STOP=1 -h "$scratch/socket" -p 5432 -U zalgps_bootstrap -d zalgps_test -c "SELECT extversion FROM pg_extension WHERE extname = 'postgis' AND extversion ~ '^[0-9]+\\.[0-9]+\\.[0-9]+(\\+[A-Za-z0-9.-]+)?$' AND string_to_array(split_part(extversion, '+', 1), '.')::int[] >= ARRAY[3,5,2] AND string_to_array(split_part(extversion, '+', 1), '.')::int[] < ARRAY[4,0,0];")
 [[ -n $version ]] || die "Inherited PostGIS version must be >= 3.5.2 and < 4.0.0."
-"$pgbin/psql" -X -v ON_ERROR_STOP=1 -h "$scratch/socket" -p 5432 -U zalgps_bootstrap -d postgres -c 'GRANT CONNECT ON DATABASE zalgps_test TO zalgps_runtime, zalgps_provisioner;'
+"$pgbin/psql" -X -v ON_ERROR_STOP=1 -h "$scratch/socket" -p 5432 -U zalgps_bootstrap -d postgres -c 'GRANT CONNECT ON DATABASE zalgps_test TO zalgps_runtime, zalgps_provisioner, zalgps_worker;'
 conn="host=$scratch/socket port=5432 dbname=zalgps_test sslmode=disable"
 export ZALGPS_MIGRATOR_DATABASE_URL="$conn user=zalgps_migrator"
 export ZALGPS_PROVISIONER_DATABASE_URL="$conn user=zalgps_provisioner"
 export ZALGPS_RUNTIME_DATABASE_URL="$conn user=zalgps_runtime"
+export ZALGPS_WORKER_DATABASE_URL="$conn user=zalgps_worker"
 export ZALGPS_TEST_DATABASE_URL="$conn user=zalgps_migrator"
 export ZALGPS_REQUIRE_ROLE_TESTS=1
 export GOMAXPROCS=2 GOMEMLIMIT=1536MiB

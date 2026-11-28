@@ -13,6 +13,8 @@
 | G8 operations | staging-only TLS and firewall, least privilege, separate backup destination, readiness/metrics, alerts, signed artifact/SBOM, rollback rehearsal and approvals |
 | G9 release | private security/compliance review, documented physical hardware, support plan, owner acceptance; no critical unresolved finding |
 
+DB-04 synchronous acceptance persists position and pending outbox atomically, then marks inbox event completed before ACK. Distinct accepts from one device must continue while earlier outbox events remain pending; pending/quarantined inbox recovery work still enforces per-device ordering/backpressure. Validate with `TestPostgresMultipleSyncAcceptsWithPendingOutbox`, drain/replay tests, and outbox worker claim fencing.
+
 Pilot proposed targets (not measured): <=256 MiB core RSS at 1k/15s, <=500 ms p95 ingest-to-durable; measure protocol ACK deadline independently. No acknowledged durable loss under specified crash tests. Explicitly count received/accepted/duplicate/rejected/retried/persisted. Define RPO/RTO with owner; do not claim zero-loss outside tested durability assumptions. Current CI #1 establishes G1 for pilot only, not all gates.
 
 ## Test record template
