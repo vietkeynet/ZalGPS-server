@@ -34,3 +34,5 @@ Recovery proposal: [RECOVERY.md](RECOVERY.md) describes fail-closed explicit
 re-activation after lost enrollment response and approved full-snapshot recovery
 after rejected patches. Four synthetic snapshot precondition tests pass.
 Independent review and OpenAPI envelope finalization remain pending.
+
+Go reference fixture tests: `go test ./contracts/client-control/v1` from v2. The test-only implementation uses json.Number and validates exact integer representation, bounds, revision and shared policy fixtures. This is parity evidence, not a production validator or authorization implementation.
