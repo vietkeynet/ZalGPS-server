@@ -113,7 +113,7 @@ func TestDB05RollbackDoesNotChangeLatest(t *testing.T) {
 		t.Fatal(err)
 	}
 	latest, err := dbs.runtime.Latest(ctx, token)
-	if err != nil || !latest.FixTime.Equal(base) || latest.Latitude != 5 {
+	if err != nil || !latest.FixTime.Equal(base) || latest.Latitude == nil || *latest.Latitude != 5 {
 		t.Fatalf("rolled-back fix changed latest: %+v %v", latest, err)
 	}
 }
@@ -139,7 +139,7 @@ func TestDB05DeferredDrainUpdatesLatestAtomically(t *testing.T) {
 		t.Fatalf("drain: %v %v", results, err)
 	}
 	latest, err := dbs.runtime.Latest(ctx, token)
-	if err != nil || latest.Latitude != 12 || latest.Longitude != 104 || !latest.FixTime.Equal(now) {
+	if err != nil || latest.Latitude == nil || latest.Longitude == nil || *latest.Latitude != 12 || *latest.Longitude != 104 || !latest.FixTime.Equal(now) {
 		t.Fatalf("drained latest: %+v %v", latest, err)
 	}
 }
