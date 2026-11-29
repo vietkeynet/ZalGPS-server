@@ -59,3 +59,15 @@ Registry has ENABLE/FORCE RLS and table grants only to `zalgps_functions`; runti
 Migration 0006 is additive and does not delete history. Upgrade rollback requires a binary compatible with its ledger or rehearsed restore. Tests are authored for fresh/v5 upgrade, seed across statuses, conflict rejection, RLS and role access; full DB acceptance remains unrun here.
 
 Registry source is normalized to reserved (inbox only), materialized (history only), or both; inbox status remains separate. The primary key is the lookup index. Runtime and worker startup verify enabled identity triggers, function owners, and effective privilege boundaries.
+## DB-07 — Partitioned position history
+
+Migration 0007 performs a transactional cutover from the single `positions` table to a monthly UTC `RANGE(fix_time)` partitioned parent. Before migration, back up and rehearse restore, stop unmanaged DDL, and run only as `zalgps_migrator`. The migration acquires advisory lock `902314771`, then locks `device_inbox`, `position_outbox`, and `positions` in `SHARE ROW EXCLUSIVE` mode, with a five-second lock timeout. These locks are acquired before schema or registry mutation and remain held with the transaction-scoped advisory lock through the enclosing `Migrate()` commit.
+
+Before any schema or data mutation, bounded preflight counts a combined total across `positions`, `device_inbox`, and `event_registry`, using `LIMIT 200001`; migration fails above 200,000 total rows. It also fails when observed position `fix_time` range exceeds 120 months. These are conservative pilot ceilings, not performance claims. Empty databases get current UTC month plus 12 future monthly partitions and `DEFAULT`; populated databases get observed monthly partitions and `DEFAULT`.
+
+Migration copies rows without conflict suppression, then reconciles legacy and partitioned full row sets with symmetric `EXCEPT ALL`. It also uses set-based latest-state comparison against independently computed latest partitioned rows; it does not use per-tenant counts or checksums. Any mismatch aborts transaction. Latest-state trigger is created only after copy and reconciliation.
+
+`positions` uses primary key `(tenant_id,device_id,fix_time,fingerprint)` and references `event_registry` through its canonical fix time. Canonical reservation uses a valid inbox payload `fix_time` from inbox rows of every status; identities with no valid `fix_time` retain `NULL`. Enqueue reserves payload fix time, and parent `BEFORE INSERT` trigger atomically sets or validates immutable canonical time. A different time for same scoped fingerprint fails. Outbox foreign key points to registry rather than partitioned positions.
+
+
+The new parent retains stored PostGIS geography column and GiST index, forced RLS, and latest-state trigger. The default partition and monthly children receive explicit grants/RLS gates. `positions_legacy` has no triggers and is accessible only by `SELECT` to `zalgps_migrator`, not to functions or application roles. Verify ACLs and trigger gates after migration; rollback requires a binary compatible with ledger version 7 or reviewed restore plan. `0001`–`0006` and CTRL01 remain immutable.

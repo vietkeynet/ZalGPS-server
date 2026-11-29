@@ -304,7 +304,7 @@ func TestDB06IngressRegistryAndDeferredMaterialization(t *testing.T) {
 func TestDB06RegistryGateRejectsTriggerAndInheritedPrivileges(t *testing.T) {
 	dbs := roleTestDB(t)
 	ctx := dbs.ctx
-	for _, trigger := range []struct{ table, name string }{{"positions", "positions_register_identity"}, {"device_inbox", "device_inbox_register_identity"}, {"device_inbox", "device_inbox_sync_identity"}} {
+	for _, trigger := range []struct{ table, name string }{{"positions", "positions_canonical_fix_time_trigger"}, {"positions", "positions_latest_state_update"}, {"device_inbox", "device_inbox_register_identity"}, {"device_inbox", "device_inbox_sync_identity"}} {
 		table, name := pgx.Identifier{trigger.table}.Sanitize(), pgx.Identifier{trigger.name}.Sanitize()
 		if _, err := dbs.migrator.pool.Exec(ctx, "ALTER TABLE zalgps_v2."+table+" DISABLE TRIGGER "+name); err != nil {
 			t.Fatal(err)

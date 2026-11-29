@@ -220,7 +220,7 @@ func TestPostGISMigrationUpgradeBackfill(t *testing.T) {
 	 JOIN pg_catalog.pg_am am ON am.oid=idx.relam
 	 JOIN pg_catalog.pg_opclass opc ON opc.oid=i.indclass[0]
 	 JOIN pg_catalog.pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[0]
-	 WHERE idx.oid='zalgps_v2.positions_location_gist_idx'::pg_catalog.regclass AND i.indisvalid AND i.indisready AND i.indpred IS NULL AND i.indexprs IS NULL AND i.indrelid='zalgps_v2.positions'::pg_catalog.regclass`).Scan(&method, &opclass, &indexedColumn, &keyCount); e != nil || method != "gist" || opclass != "gist_geography_ops" || indexedColumn != "location" || keyCount != 1 {
+	 WHERE idx.oid='zalgps_v2.positions_partitioned_location_gist'::pg_catalog.regclass AND i.indisvalid AND i.indisready AND i.indpred IS NULL AND i.indexprs IS NULL AND i.indrelid='zalgps_v2.positions'::pg_catalog.regclass`).Scan(&method, &opclass, &indexedColumn, &keyCount); e != nil || method != "gist" || opclass != "gist_geography_ops" || indexedColumn != "location" || keyCount != 1 {
 		t.Fatalf("location index: method=%q opclass=%q column=%q keys=%d err=%v", method, opclass, indexedColumn, keyCount, e)
 	}
 	var distance float64
