@@ -108,3 +108,10 @@ Continue existing DB-05 work. Coordinator should plan AUTH-01 threat model
 and negative tests in a non-overlapping worktree; respect existing task
 dependencies and migration ownership. CTRL-01 remains IN_PROGRESS pending
 independent review, no production change.
+
+AUTH-01 preparation: [review plan and negative test matrix](docs/auth-01-review-plan.md)
+is available for the assigned Security/Core agent. AUTH-01 remains TODO until
+coordinator assignment. No schema change or identity-provider setup.
+CTRL-01 Client 3c5aab2 adds read-only native configured settings verification;
+actual Android atomic storage, SDK application and durable ACK remain pending.
+Configured GPS values are not effective cadence. No production change.

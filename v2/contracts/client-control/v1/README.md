@@ -95,3 +95,10 @@ are satisfied. No separate dashboard or duplicate backend. Profile presets,
 health status, release channels and dealer features are product proposals,
 not accepted implementations. Preserve explicit device-user control, and
 validate performance and battery measurements before recommending defaults.
+
+Client readback checkpoint: 3c5aab2 reads nine configured base settings
+from the pinned SDK through a read-only bridge. It does not apply configuration
+or prove actual GPS cadence. The Client [apply gate](https://github.com/minhtuancn/traccar-client/blob/feat/parallel-p1-p3/docs/CONFIG_APPLY_GATE.md)
+defines future single-writer intent, local approval, conflict checks, verified
+SDK state and recovery-required outcomes. No applied ACK until durable verified
+success; actual Android persistence and recovery remain unimplemented.
