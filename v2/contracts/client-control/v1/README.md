@@ -29,3 +29,8 @@ The OpenAPI 3.1 draft defines nine operations with distinct operator/installatio
 - Diagnostics: consent scope and retention are separate from GPS. Unknown/stale status is not healthy. No location or raw logs in diagnostic payloads.
 
 Run `python3 -m unittest -v test_semantics` in this directory. The reference transition tests are not runtime authentication, database transaction or installation tests. CTRL-01 stays in progress pending independent review, enrollment recovery and rejected-patch recovery design.
+
+Recovery proposal: [RECOVERY.md](RECOVERY.md) describes fail-closed explicit
+re-activation after lost enrollment response and approved full-snapshot recovery
+after rejected patches. Four synthetic snapshot precondition tests pass.
+Independent review and OpenAPI envelope finalization remain pending.
