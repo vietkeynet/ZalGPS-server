@@ -115,3 +115,13 @@ coordinator assignment. No schema change or identity-provider setup.
 CTRL-01 Client 3c5aab2 adds read-only native configured settings verification;
 actual Android atomic storage, SDK application and durable ACK remain pending.
 Configured GPS values are not effective cadence. No production change.
+
+CTRL-01 native journal checkpoint: Client a0a1ae8 adds isolated Android
+SQLite pending-intent storage. Exact DDL tests passed 3/3 locally (19/19
+total tool tests). Kotlin/Android runtime, local writer serialization,
+actual recovery and durable applied ACK remain unverified; no live API.
+DB-05 CI checkpoint at fdccb1f5c (run 46325439682): DB07 test compilation
+failed on unused result and undeclared geomExists/outcome. Existing DB-05
+owner should fix and re-run exact-SHA tests; check current branch/CI for
+subsequent fixes before acting. Do not mark migration 0007 DONE yet or
+modify production. AUTH-01 preparation remains contract-only.
