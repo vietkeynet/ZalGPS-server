@@ -100,3 +100,11 @@ passed. Full schema validation and independent review are still separate gates.
 No applied ACK, live API, migrations or deployment authorized.
 
 DB-05 second slice (0006) accepted on 7f02a6e11: [hosted CI 46251178387](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46251178387) passed all ten registry tests including v5 seed, scoped identity consistency, cross-tenant isolation, deferred reservation/materialization, registry-only replay, trigger/ACL drift and observed drain-resolver-admission blocking chain. Earlier CI 46246114705 passed initial nine registry tests. No observed SKIP; the targeted lock-chain test is not proof of deadlock freedom. DB-05 remains IN_PROGRESS. Next 0007: bounded pilot transactional cutover to UTC fix-time partitions, stable registry FK and a single writable history authority. Preserve 0001–0006. No production migration, automatic retention deletion or unreviewed destructive changes.
+
+CTRL-01 checkpoint: exact-SHA Client 2ff1ea4 CI PASS; reference-only local
+snapshot/receipt transaction and six fault/replay tests added in Client
+91d9a4e. Applied ACK remains blocked on Android persistence and SDK verification.
+Continue existing DB-05 work. Coordinator should plan AUTH-01 threat model
+and negative tests in a non-overlapping worktree; respect existing task
+dependencies and migration ownership. CTRL-01 remains IN_PROGRESS pending
+independent review, no production change.

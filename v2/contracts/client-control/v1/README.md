@@ -75,3 +75,23 @@ The hosted V2 workflow now runs the 12 standard-library Python semantic/recovery
 reference tests in addition to Go tests. Full JSON Schema validation remains a
 separate local check requiring jsonschema; no new runtime dependency is added.
 Independent review, actual authorization and storage integration remain pending.
+
+## Delivery sequencing checkpoint
+
+Client 2ff1ea4 passed exact-SHA Android Build and Analyze. Client reference
+transaction tests at 91d9a4e demonstrate synthetic SQLite atomic snapshot and
+receipt, rollback, reopen, stale review rejection, revocation and replay
+protection. A local snapshot receipt is not an applied ACK; actual Android
+persistence and SDK application remain unimplemented. Do not treat these
+reference tests as end-to-end acceptance.
+
+Recommended coordinator sequence: continue DB-05 partitioned history work with
+its existing owner; prepare AUTH-01 identity/RBAC threat model and negative
+test plan in a separate contract-only worktree if assigned, without overlapping
+migration numbers or modifying the active DB task. CORE-01 and AUTH-01 are
+required before API-01; CTRL-02 remains gated by CTRL-01, AUTH-01 and API-01.
+CTRL-03 extends WEB-01 with synthetic mock screens only when its dependencies
+are satisfied. No separate dashboard or duplicate backend. Profile presets,
+health status, release channels and dealer features are product proposals,
+not accepted implementations. Preserve explicit device-user control, and
+validate performance and battery measurements before recommending defaults.
