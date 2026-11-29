@@ -197,5 +197,138 @@
       "draft": true
     },
     "accepted": false
+  },
+  {
+    "schema": "RecoverySnapshot",
+    "name": "complete recovery snapshot",
+    "payload": {
+      "schema": 1,
+      "expectedApplied": 1,
+      "expectedRejected": 2,
+      "revision": 5,
+      "settings": {
+        "interval": 30,
+        "distance": 25,
+        "heartbeat": 300,
+        "accuracy": "high",
+        "adaptive_tracking": true,
+        "sync_mode": "instant",
+        "sync_batch_size": 25,
+        "sync_batch_interval": 60,
+        "heartbeat_max_age": 300
+      }
+    },
+    "accepted": true
+  },
+  {
+    "schema": "RecoverySnapshot",
+    "name": "partial snapshot",
+    "payload": {
+      "schema": 1,
+      "expectedApplied": 1,
+      "expectedRejected": 2,
+      "revision": 5,
+      "settings": {
+        "interval": 30
+      }
+    },
+    "accepted": false
+  },
+  {
+    "schema": "RecoverySnapshot",
+    "name": "forbidden tracking field",
+    "payload": {
+      "schema": 1,
+      "expectedApplied": 1,
+      "expectedRejected": 2,
+      "revision": 5,
+      "settings": {
+        "interval": 30,
+        "distance": 25,
+        "heartbeat": 300,
+        "accuracy": "high",
+        "adaptive_tracking": true,
+        "sync_mode": "instant",
+        "sync_batch_size": 25,
+        "sync_batch_interval": 60,
+        "heartbeat_max_age": 300,
+        "tracking": true
+      }
+    },
+    "accepted": false
+  },
+  {
+    "schema": "RecoverySnapshot",
+    "name": "invalid range",
+    "payload": {
+      "schema": 1,
+      "expectedApplied": 1,
+      "expectedRejected": 2,
+      "revision": 5,
+      "settings": {
+        "interval": 0,
+        "distance": 25,
+        "heartbeat": 300,
+        "accuracy": "high",
+        "adaptive_tracking": true,
+        "sync_mode": "instant",
+        "sync_batch_size": 25,
+        "sync_batch_interval": 60,
+        "heartbeat_max_age": 300
+      }
+    },
+    "accepted": false
+  },
+  {
+    "schema": "RecoverySnapshot",
+    "name": "invalid applied cursor",
+    "payload": {
+      "schema": 1,
+      "expectedApplied": -1,
+      "expectedRejected": 2,
+      "revision": 5,
+      "settings": {
+        "interval": 30,
+        "distance": 25,
+        "heartbeat": 300,
+        "accuracy": "high",
+        "adaptive_tracking": true,
+        "sync_mode": "instant",
+        "sync_batch_size": 25,
+        "sync_batch_interval": 60,
+        "heartbeat_max_age": 300
+      }
+    },
+    "accepted": false
+  },
+  {
+    "schema": "Ack",
+    "name": "applied cannot have rejection reason",
+    "payload": {
+      "revision": 2,
+      "status": "applied",
+      "reason": "local_conflict"
+    },
+    "accepted": false
+  },
+  {
+    "schema": "Ack",
+    "name": "rejected cannot have none reason",
+    "payload": {
+      "revision": 2,
+      "status": "rejected",
+      "reason": "none"
+    },
+    "accepted": false
+  },
+  {
+    "schema": "Ack",
+    "name": "deferred with reason",
+    "payload": {
+      "revision": 2,
+      "status": "deferred",
+      "reason": "temporarily_unavailable"
+    },
+    "accepted": true
   }
 ]

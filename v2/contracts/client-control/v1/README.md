@@ -36,3 +36,9 @@ after rejected patches. Four synthetic snapshot precondition tests pass.
 Independent review and OpenAPI envelope finalization remain pending.
 
 Go reference fixture tests: `go test ./contracts/client-control/v1` from v2. The test-only implementation uses json.Number and validates exact integer representation, bounds, revision and shared policy fixtures. This is parity evidence, not a production validator or authorization implementation.
+
+Draft.2: the review-only RecoverySnapshot schema requires all nine settings
+and both expected revision cursors. No route is added until the recovery
+transaction and client-approval semantics are approved. ACK schema now enforces
+consistent status/reason. Cross-field revision ordering, authorization,
+transactional state and approval remain runtime gates, not schema guarantees.
