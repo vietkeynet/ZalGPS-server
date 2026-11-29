@@ -42,3 +42,18 @@ and both expected revision cursors. No route is added until the recovery
 transaction and client-approval semantics are approved. ACK schema now enforces
 consistent status/reason. Cross-field revision ordering, authorization,
 transactional state and approval remain runtime gates, not schema guarantees.
+
+## Client preference compatibility review
+
+Reviewed Flutter Preferences and enhanced bridge in Client at caf63fd. All
+nine contract keys map to local settings; distance is metres, interval,
+heartbeat, sync_batch_interval and heartbeat_max_age seconds; batch size count.
+The local app also supports highest accuracy and disabled heartbeat (0), which
+are intentionally excluded from the draft remote allowlist. Never coerce these
+existing values merely on enrollment, fetch or preview. A full recovery
+snapshot involving out-of-policy local values needs explicit user review.
+A partial patch must not touch any omitted field. A read-only preview is not
+consent or an applied ACK. Implement conflict recheck and atomic persistence
+before exposing apply, and preserve identity, ingestion URL, queue, permissions
+and explicit Stop. This is a source compatibility review, not physical-device
+validation. Do not expand the allowlist without shared policy review.

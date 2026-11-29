@@ -84,3 +84,10 @@ DB-05 first slice (0005) accepted on 8a184d220: [hosted CI 46211938461](https://
 CTRL-01 Go parity increment: test-only Go validation exercises shared config fixtures and integer/revision edges. Local targeted test passed; exact-SHA hosted Go CI and independent contract/recovery review remain required. No endpoint, migration or production change.
 
 CTRL-01 draft.2: complete RecoverySnapshot envelope and ACK status/reason consistency defined, eight extra payload cases (24/24 total) and 12/12 semantic/recovery checks passed. No recovery route added; independent review and authorized transactional/device acceptance remain pending.
+
+CTRL-01 preference compatibility review: nine draft keys correspond to current
+Client preferences. Local highest accuracy and disabled heartbeat remain outside
+remote policy; preserve existing values and require explicit review for recovery.
+Go fixture and draft.2 hosted CI passed. Read-only Client preview work is
+separate from live apply. CTRL-01 remains IN_PROGRESS; AUTH-01/API-01 and
+independent contract review gates unchanged.
