@@ -91,3 +91,10 @@ remote policy; preserve existing values and require explicit review for recovery
 Go fixture and draft.2 hosted CI passed. Read-only Client preview work is
 separate from live apply. CTRL-01 remains IN_PROGRESS; AUTH-01/API-01 and
 independent contract review gates unchanged.
+
+
+CTRL-01 confirmation checkpoint: Client 2ff1ea4 adds read-only single-use review
+with consent/scope/revision/local-field conflict checks, pending exact-SHA CI.
+V2 CI now includes the 12 Python reference semantic/recovery tests; local checks
+passed. Full schema validation and independent review are still separate gates.
+No applied ACK, live API, migrations or deployment authorized.

@@ -38,6 +38,11 @@ jobs:
           cache: false
       - run: test -z "$(gofmt -l .)"
       - run: go mod verify
+      - name: Verify client control-plane reference semantics
+        working-directory: v2/contracts/client-control/v1
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python3 -m unittest -v test_semantics test_recovery_design
       - name: Bootstrap PostGIS and disposable database roles
         env:
           PGHOST: 127.0.0.1

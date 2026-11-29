@@ -57,3 +57,21 @@ consent or an applied ACK. Implement conflict recheck and atomic persistence
 before exposing apply, and preserve identity, ingestion URL, queue, permissions
 and explicit Stop. This is a source compatibility review, not physical-device
 validation. Do not expand the allowlist without shared policy review.
+
+
+## Confirmation preconditions and CI
+
+Client review implementation at [2ff1ea4](https://github.com/minhtuancn/traccar-client/commit/2ff1ea4)
+is pure, in-memory and read-only. Its one-use review captures the base revision,
+an application-local scope generation and all requested preference values,
+including fields initially unchanged. On confirmation, a decline, withdrawn
+consent, changed scope/revision or conflicting requested local value invalidates
+the review. The preview cannot be reused. The scope generation must change on
+identity, assignment and consent lifecycle changes; it is not an authentication
+credential. Review success is not an applied ACK. Future persistence must repeat
+preconditions transactionally and ACK only after durable local commit.
+Unrelated local preferences and tracking state remain untouched.
+The hosted V2 workflow now runs the 12 standard-library Python semantic/recovery
+reference tests in addition to Go tests. Full JSON Schema validation remains a
+separate local check requiring jsonschema; no new runtime dependency is added.
+Independent review, actual authorization and storage integration remain pending.
