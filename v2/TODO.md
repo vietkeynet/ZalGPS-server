@@ -16,8 +16,8 @@ Baseline 2026-11-27: implementation commit 8c245ce2b47e05cf427e7c6e73de227728276
 | DB-05 | P0 | DONE | DB-04 | Core/QA | Pilot scope accepted: migrations 0005–0009, latest-state, event identity, partition history, non-destructive retention/legal hold and read-only approval verifier; production gates remain OPS-02/PERF-01/REL-01 |
 | OPS-01 | P0 | IN_PROGRESS | BASE-02 | Ops | Isolated dev/test environment recipe, resource quota and generic deployment profile; no private config in public repo |
 | OPS-02 | P0 | TODO | DB-02, DB-04, OPS-01 | Ops/QA | Dedicated staging, non-root runtime, least privilege, TLS, no public DB, readiness/metrics; backup + restore, DB outage and restart; verify RPO/RTO |
-| CORE-01 | P0 | IN_PROGRESS | DB-02, DB-04 | Core | Versioned normalized telemetry envelope (fix/server/device times, units, quality, optional sensors), registry contract and idempotency semantics |
-| PROTO-01 | P1 | TODO | CORE-01 | Protocol | Transport/codec SDK, session handling, bounded framing, ACK contract, safe command deny-default, fixture harness and simulator |
+| CORE-01 | P0 | DONE | DB-02, DB-04 | Position-only pilot accepted: versioned envelope, normalized GPS, shared durable authenticated ingest and replay; typed metadata persistence deferred explicitly |
+| PROTO-01 | P1 | IN_PROGRESS | CORE-01 | Protocol | Transport/codec SDK, session handling, bounded framing, ACK contract, safe command deny-default, fixture harness and simulator |
 | PROTO-02 | P1 | TODO | PROTO-01 | Protocol/QA | OsmAnd HTTP compatibility, auth limitations documented; parity against Java and mobile app |
 | PROTO-03 | P1 | TODO | PROTO-01 | Protocol/QA | GT06 frame/CRC/login/heartbeat/GPS/ACK and variants; fuzz, fragmentation and hardware test |
 | PROTO-04 | P1 | TODO | PROTO-01 | Protocol/QA | Teltonika Codec 8/8E TCP/UDP handshake/AVL/IO/ACK; differential tests and hardware |
@@ -151,3 +151,5 @@ CORE-01 adapter CI: exact 2b161263488ea0f9b69a58bb2e919648e1a2a3f8 [hosted CI 46
 CORE-01 endpoint increment: `/v2/telemetry` reuses authenticated `Handler` → `Store.Accept`; non-null metadata receives 422, accepted positions receive 202 after durable commit, and retries receive 200. Typed metadata persistence and protocol-specific metadata capabilities remain deferred; no schema churn. Synthetic HTTP/store and role-separated PostgreSQL integration coverage added; execution/CI pending.
 
 CORE-01 endpoint coordinator review: role-separated synthetic tests assert scoped durable triad counts, exact fixture rewind and replay identity; HTTP compatibility and metadata rejection retained. Candidate for hosted CI, not final acceptance. Staging readiness must be established separately under OPS-02.
+
+CORE-01 position-only pilot DONE: exact 48b621883d4e8cb0f17aec4f8cf2a5b4a80fed39 [hosted CI 46469941028 SUCCESS](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46469941028), 149 PASS lines, zero FAIL/SKIP; handler parity and role-separated PostgreSQL acceptance/replay tests PASS; vet/build and CTRL01 checks PASS. No metadata persistence claim: unsupported non-null metadata rejected, typed persistence remains separate scope. PROTO-01 IN_PROGRESS: initial bounded frame primitive and tests, not a live listener or protocol codec; hosted CI required, no hardware acceptance.
