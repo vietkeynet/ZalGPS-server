@@ -154,18 +154,25 @@ func TestDB08PolicyValidationRejectsBadInputs(t *testing.T) {
 			t.Fatalf("expected error containing %q, got: %v", input.want, err)
 		}
 	}
-	var policyCount int
-	var policyRevision int64
+	var stateCount, policyCount int
+	if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM zalgps_v2.retention_state WHERE tenant_id='tenant1'`).Scan(&stateCount); err != nil {
+		t.Fatal(err)
+	}
 	if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM zalgps_v2.retention_policy WHERE tenant_id='tenant1'`).Scan(&policyCount); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.pool.QueryRow(ctx, `SELECT policy_revision FROM zalgps_v2.retention_state WHERE tenant_id='tenant1'`).Scan(&policyRevision); err != nil {
-		t.Fatal(err)
-	}
-	if policyCount != 0 || policyRevision != 0 {
-		t.Fatalf("failed policy calls changed state: policy_count=%d policy_revision=%d", policyCount, policyRevision)
+	if stateCount != 0 || policyCount != 0 {
+		t.Fatalf("failed policy calls changed state: state_count=%d policy_count=%d", stateCount, policyCount)
 	}
 	enablePolicy(t, ctx, p, "tenant1", "1 day")
+	var revision int64
+	var enabled bool
+	if err := p.pool.QueryRow(ctx, `SELECT s.policy_revision,p.enabled FROM zalgps_v2.retention_state s JOIN zalgps_v2.retention_policy p USING(tenant_id) WHERE s.tenant_id='tenant1'`).Scan(&revision, &enabled); err != nil {
+		t.Fatal(err)
+	}
+	if revision != 1 || !enabled {
+		t.Fatalf("lazy policy initialization: revision=%d enabled=%v", revision, enabled)
+	}
 }
 
 func TestDB08RetentionDisabledRejectsDryRun(t *testing.T) {
@@ -280,11 +287,12 @@ func TestDB08PendingInboxAndOutboxExcluded(t *testing.T) {
 
 func TestDB08HoldPrecedenceInDryRun(t *testing.T) {
 	ctx, p := migrationDB(t)
-	seedTenantDevice(t, ctx, p, "tenant1", "dev1")
-	seedTenantDevice(t, ctx, p, "tenant1", "dev2")
+	applyThroughSeven(t, ctx, p)
 	if err := p.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
+	seedTenantDevice(t, ctx, p, "tenant1", "dev1")
+	seedTenantDevice(t, ctx, p, "tenant1", "dev2")
 	enablePolicy(t, ctx, p, "tenant1", "365 days")
 
 	old := time.Date(2020, 1, 15, 12, 0, 0, 0, time.UTC)
@@ -628,7 +636,7 @@ func TestDB08EffectiveACLNegative(t *testing.T) {
 	}
 	for _, function := range functions {
 		var publicAllowed bool
-		if err := p.pool.QueryRow(ctx, `SELECT pg_catalog.has_function_privilege('public',$1,'EXECUTE')`, function).Scan(&publicAllowed); err != nil || publicAllowed {
+		if err := p.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_catalog.aclexplode(COALESCE(p.proacl,pg_catalog.acldefault('f',p.proowner))) a WHERE a.grantee=0) FROM pg_catalog.pg_proc p WHERE p.oid=pg_catalog.to_regprocedure($1)`, function).Scan(&publicAllowed); err != nil || publicAllowed {
 			t.Fatalf("PUBLIC EXECUTE on %s=%v err=%v", function, publicAllowed, err)
 		}
 	}

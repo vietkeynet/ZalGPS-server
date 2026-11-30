@@ -40,7 +40,7 @@ func TestDB08RetentionMigrationContract(t *testing.T) {
 		`tenant\|device\|lowercase fingerprint hex\|utc iso-8601 time \(fixed microsecond precision\)`,
 		`pg_catalog\.sha256\(coalesce\(pg_catalog\.string_agg\(record,''::bytea order by fix_time,device_id,fingerprint\),''::bytea\)\)`,
 		`pg_catalog\.int4send\(64\).*pg_catalog\.encode\(fingerprint,'hex'\)`,
-		`active holds take precedence over retention`,
+		`and not exists\(select 1 from zalgps_v2\.legal_hold h where h\.released_at is null`,
 		`status in \('pending','quarantined'\)`,
 		`status in \('pending','processing','quarantined'\)`,
 		`returns table\(dry_run_id uuid,candidate_count bigint,candidate_digest bytea\)`,

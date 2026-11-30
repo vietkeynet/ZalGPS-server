@@ -281,7 +281,7 @@ BEGIN
      OR pg_catalog.has_table_privilege('zalgps_provisioner','zalgps_v2.'||v_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
    RAISE EXCEPTION 'DB-08 gate failed: application role has privileges on %',v_table;
   END IF;
-  IF EXISTS(SELECT 1 FROM pg_catalog.aclexplode(COALESCE((SELECT relacl FROM pg_catalog.pg_class WHERE oid=pg_catalog.to_regclass('zalgps_v2.'||v_table)),pg_catalog.acldefault('r',(SELECT relowner FROM pg_catalog.pg_class WHERE oid=pg_catalog.to_regclass('zalgps_v2.'||v_table)))) a WHERE a.grantee=0) THEN
+  IF EXISTS(SELECT 1 FROM pg_catalog.pg_class c CROSS JOIN LATERAL pg_catalog.aclexplode(COALESCE(c.relacl,pg_catalog.acldefault('r',c.relowner))) a WHERE c.oid=pg_catalog.to_regclass('zalgps_v2.'||v_table) AND a.grantee=0) THEN
    RAISE EXCEPTION 'DB-08 gate failed: PUBLIC has privileges on %',v_table;
   END IF;
  END LOOP;
