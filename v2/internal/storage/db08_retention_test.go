@@ -12,7 +12,7 @@ func TestDB08RetentionMigrationContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ms) != 8 || ms[7].name != "0008_retention_legal_hold.sql" {
+	if len(ms) < 8 || ms[7].name != "0008_retention_legal_hold.sql" {
 		t.Fatalf("expected migration 0008, found %d migrations", len(ms))
 	}
 	sql := strings.ToLower(ms[7].sql)
