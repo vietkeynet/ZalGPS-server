@@ -2,7 +2,9 @@ package ingest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"math"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -57,5 +59,167 @@ func TestIngest(t *testing.T) {
 				t.Fatal("leaked error")
 			}
 		})
+	}
+}
+func TestTelemetryAdapterStandaloneAndPositionCompatibility(t *testing.T) {
+	nowLocal := time.Date(2026, 11, 27, 4, 30, 0, 0, time.FixedZone("test", 3*60*60))
+	now := nowLocal.UTC()
+	body := []byte(`{"version":1,"fixTime":"2026-11-27T00:30:00-01:00","deviceTime":"2026-11-27T02:00:00+02:00","latitude":0,"longitude":0,"speedKph":0,"quality":{"satCount":0},"sensors":{"fuelLevel":0}}`)
+	first, err := ValidateAndBuildNormalized(body, "tenant-auth", "device-auth", nowLocal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := ValidateAndBuildNormalized(body, "tenant-auth", "device-auth", nowLocal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.FixTime != time.Date(2026, 11, 27, 1, 30, 0, 0, time.UTC) || first.FixTime.Location() != time.UTC || first.DeviceTime == nil || !first.DeviceTime.Equal(time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC)) || first.DeviceTime.Location() != time.UTC {
+		t.Fatalf("fix/device times not normalized to UTC: %+v", first)
+	}
+	if !first.ReceivedAt.Equal(now) || first.ReceivedAt.Location() != time.UTC {
+		t.Fatalf("receipt time not normalized to UTC: %v", first.ReceivedAt)
+	}
+	if first.TenantID != "tenant-auth" || first.DeviceID != "device-auth" || first.Position.SpeedKPH == nil || *first.Position.SpeedKPH != 0 || first.Quality.SatCount == nil || *first.Quality.SatCount != 0 || first.Sensors.FuelLevel == nil || *first.Sensors.FuelLevel != 0 {
+		t.Fatalf("authenticated scope or optional zero lost: %+v", first)
+	}
+	positionJSON, err := json.Marshal(first.Position)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondJSON, err := json.Marshal(second.Position)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(positionJSON) != string(secondJSON) {
+		t.Fatal("repeated normalized fix changed Position JSON")
+	}
+	// Late fixes remain valid adapter output; monotonic latest policy belongs downstream.
+	late := []byte(`{"version":1,"fixTime":"2026-11-26T00:00:00Z","latitude":0,"longitude":0}`)
+	if _, err := ValidateAndBuildNormalized(late, "tenant-auth", "device-auth", now); err != nil {
+		t.Fatalf("late fix rejected by adapter: %v", err)
+	}
+	// Replay compatibility stays in existing Handler -> Store.Accept; adapter does not ingest.
+	f := &fakeStore{}
+	h := New(f)
+	h.now = func() time.Time { return now }
+	r := httptest.NewRequest("POST", "/v2/positions", strings.NewReader(`{"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0,"speedKph":0}`))
+	r.Header.Set("Authorization", "Bearer "+strings.Repeat("ab", 32))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 202 || f.calls != 1 {
+		t.Fatalf("existing handler changed: status=%d calls=%d", w.Code, f.calls)
+	}
+}
+
+func TestTelemetryAdapterRejectsWireIdentityUnknownVersionAndBounds(t *testing.T) {
+	now := time.Date(2026, 11, 27, 1, 0, 0, 0, time.UTC)
+	base := `"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0`
+	for _, tc := range []struct {
+		name string
+		body string
+		want error
+	}{
+		{"tenant wire identity", `{"version":1,"tenantId":"wire","fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0}`, ErrWireIdentityRejected},
+		{"device wire identity", `{"version":1,"deviceId":"wire","fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0}`, ErrWireIdentityRejected},
+		{"unknown field rejected", `{"version":1,"extra":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0}`, nil},
+		{"unsupported version", `{"version":2,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0}`, ErrUnsupportedVersion},
+		{"oversized body", `{` + base + `,"padding":"` + strings.Repeat("x", MaxEnvelopeSize) + `"}`, nil},
+		{"quality upper bound", `{` + base + `,"quality":{"satCount":100}}`, nil},
+		{"sensor lower bound", `{` + base + `,"sensors":{"fuelLevel":-1}}`, nil},
+		{"custom entry count", `{` + base + `,"sensors":{"custom":{"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"h":8,"i":9,"j":10,"k":11}}}`, nil},
+		{"custom key", `{` + base + `,"sensors":{"custom":{"bad-key":1}}}`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ValidateAndBuildNormalized([]byte(tc.body), "tenant-auth", "device-auth", now)
+			if tc.want != nil && !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+			if tc.want == nil {
+				var validationErr *EnvelopeValidationError
+				if !errors.As(err, &validationErr) {
+					t.Fatalf("got %v, want EnvelopeValidationError", err)
+				}
+			}
+		})
+	}
+	for _, scope := range [][2]string{{"", "device-auth"}, {"tenant-auth", ""}} {
+		if _, err := ValidateAndBuildNormalized([]byte("{"+base+"}"), scope[0], scope[1], now); !errors.Is(err, ErrWireIdentityRejected) {
+			t.Fatalf("empty authenticated scope accepted %q/%q: %v", scope[0], scope[1], err)
+		}
+	}
+}
+
+func TestTelemetryAdapterPreservesAbsentOptionalFields(t *testing.T) {
+	now := time.Date(2026, 11, 27, 1, 0, 0, 0, time.UTC)
+	body := []byte(`{"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0}`)
+	got, err := ValidateAndBuildNormalized(body, "tenant-auth", "device-auth", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.DeviceTime != nil || got.Position.SpeedKPH != nil || got.Quality != nil || got.Sensors != nil {
+		t.Fatalf("absent optional fields populated: %+v", got)
+	}
+}
+
+func TestTelemetryAdapterRejectsQualityAndSensorValues(t *testing.T) {
+	now := time.Date(2026, 11, 27, 1, 0, 0, 0, time.UTC)
+	for _, body := range []string{
+		`{"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0,"quality":{"hdop":100}}`,
+		`{"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0,"sensors":{"temperature":151}}`,
+	} {
+		if _, err := ValidateAndBuildNormalized([]byte(body), "tenant-auth", "device-auth", now); err == nil {
+			t.Fatalf("out-of-range payload accepted: %s", body)
+		}
+	}
+}
+
+func TestTelemetryAdapterStrictJSONKeysAndImmutability(t *testing.T) {
+	now := time.Date(2026, 11, 27, 1, 0, 0, 0, time.UTC)
+	valid := `{"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0}`
+	for _, body := range []string{
+		`{"version":1,"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0}`,
+		`{"version":1,"quality":{"hdop":1,"hdop":2},"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0}`,
+		`{"version":1,"sensors":{"custom":{"x":1,"x":2}},"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0}`,
+		`{"version":1,"sensors":{"RPM":2},"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0}`,
+		`{"version":1,"sensors":{"custom":{"rpm":null}},"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0}`,
+	} {
+		if _, err := ValidateAndBuildNormalized([]byte(body), "tenant-auth", "device-auth", now); err == nil {
+			t.Fatalf("invalid JSON keys accepted: %s", body)
+		}
+	}
+	if _, err := ValidateAndBuildNormalized([]byte(valid), "tenant-auth", "device-auth", now); err != nil {
+		t.Fatalf("valid fields rejected: %v", err)
+	}
+	customKey := `{"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0,"sensors":{"custom":{"RPM":2}}}`
+	if _, err := ValidateAndBuildNormalized([]byte(customKey), "tenant-auth", "device-auth", now); err != nil {
+		t.Fatalf("custom sensor key rejected: %v", err)
+	}
+	zero := math.Copysign(0, -1)
+	speed := math.Copysign(0, -1)
+	env := &TelemetryEnvelope{Version: 1, FixTime: now, Latitude: zero, Longitude: zero, SpeedKPH: &speed}
+	_, err := ValidateAndNormalize(env, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !math.Signbit(env.Latitude) || !math.Signbit(env.Longitude) || !math.Signbit(*env.SpeedKPH) {
+		t.Fatal("normalization mutated caller-owned values")
+	}
+}
+
+func TestTelemetryAdapterRejectsMissingOrNullCoordinates(t *testing.T) {
+	now := time.Date(2026, 11, 27, 1, 0, 0, 0, time.UTC)
+	for _, body := range []string{
+		`{"version":1,"fixTime":"2026-11-27T00:00:00Z","longitude":0}`,
+		`{"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0}`,
+		`{"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":null,"longitude":0}`,
+		`{"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":null}`,
+	} {
+		if _, err := ValidateAndBuildNormalized([]byte(body), "tenant-auth", "device-auth", now); err == nil {
+			t.Fatalf("missing/null coordinate accepted: %s", body)
+		}
+	}
+	if _, err := ValidateAndBuildNormalized([]byte(`{"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0}`), "tenant-auth", "device-auth", now); err != nil {
+		t.Fatalf("explicit zero coordinates rejected: %v", err)
 	}
 }

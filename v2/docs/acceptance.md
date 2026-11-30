@@ -15,6 +15,8 @@
 
 DB-04 synchronous acceptance persists position and pending outbox atomically, then marks inbox event completed before ACK. Distinct accepts from one device must continue while earlier outbox events remain pending; pending/quarantined inbox recovery work still enforces per-device ordering/backpressure. Validate with `TestPostgresMultipleSyncAcceptsWithPendingOutbox`, drain/replay tests, and outbox worker claim fencing.
 
+CORE-01 adapter increment (not acceptance): standalone `internal/ingest` envelope rejects unsupported versions, unknown/non-exact fields, duplicate object keys, missing/null coordinates, and payloads over 4096 bytes; rejects wire tenant/device and accepts identity context arguments (caller authentication is not performed by adapter). UTC fix/device/server receipt, WGS84 degrees, km/h, optional fields, and bounded typed quality/sensors are defined. Synthetic unit tests are present but were not run. Late fixes pass adapter validation; repeated input compares normalized `Position` JSON only. No adapter inbox replay assertion. Existing handler/storage/replay/fingerprint remain unchanged. Quality/sensor persistence and authenticated integration remain pending; no schema changes. CORE-01 remains IN_PROGRESS.
+
 Pilot proposed targets (not measured): <=256 MiB core RSS at 1k/15s, <=500 ms p95 ingest-to-durable; measure protocol ACK deadline independently. No acknowledged durable loss under specified crash tests. Explicitly count received/accepted/duplicate/rejected/retried/persisted. Define RPO/RTO with owner; do not claim zero-loss outside tested durability assumptions. Current CI #1 establishes G1 for pilot only, not all gates.
 
 ## Test record template
