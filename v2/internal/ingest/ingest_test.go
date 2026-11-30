@@ -223,3 +223,95 @@ func TestTelemetryAdapterRejectsMissingOrNullCoordinates(t *testing.T) {
 		t.Fatalf("explicit zero coordinates rejected: %v", err)
 	}
 }
+
+type telemetryCaptureStore struct {
+	fakeStore
+	key      [32]byte
+	position Position
+}
+
+func (f *telemetryCaptureStore) Accept(_ context.Context, key [32]byte, p Position, _ time.Time) (bool, error) {
+	f.calls++
+	f.key, f.position = key, p
+	return !f.duplicate, f.err
+}
+
+func TestTelemetryHandlerPositionOnlyParity(t *testing.T) {
+	now := time.Date(2026, 11, 27, 1, 0, 0, 0, time.UTC)
+	token := strings.Repeat("ab", 32)
+	legacy := `{"fixTime":"2026-11-27T00:00:00.123456789+02:00","latitude":-0,"longitude":0,"speedKph":-0}`
+	envelope := `{"version":1,"fixTime":"2026-11-27T00:00:00.123456789+02:00","latitude":-0,"longitude":0,"speedKph":-0}`
+	post := func(path, bearer, body string, duplicate bool) (*httptest.ResponseRecorder, *telemetryCaptureStore) {
+		store := &telemetryCaptureStore{}
+		store.duplicate = duplicate
+		h := New(store)
+		h.now = func() time.Time { return now }
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w, store
+	}
+	legacyResponse, legacyStore := post("/v2/positions", token, legacy, false)
+	envelopeResponse, envelopeStore := post("/v2/telemetry", token, envelope, false)
+	if legacyResponse.Code != 202 || envelopeResponse.Code != 202 {
+		t.Fatalf("success status legacy=%d telemetry=%d", legacyResponse.Code, envelopeResponse.Code)
+	}
+	if legacyStore.key != envelopeStore.key || legacyStore.key != mustHashToken(t, token) {
+		t.Fatal("legacy and telemetry token hashes differ")
+	}
+	legacyJSON, err := json.Marshal(legacyStore.position)
+	if err != nil {
+		t.Fatal(err)
+	}
+	envelopeJSON, err := json.Marshal(envelopeStore.position)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(legacyJSON) != string(envelopeJSON) || legacyStore.position.FixTime.Nanosecond() != 123456000 {
+		t.Fatalf("normalized positions differ: legacy=%s telemetry=%s", legacyJSON, envelopeJSON)
+	}
+	if legacyStore.position.Latitude == nil || math.Signbit(*legacyStore.position.Latitude) || legacyStore.position.SpeedKPH == nil || math.Signbit(*legacyStore.position.SpeedKPH) {
+		t.Fatal("negative zero was not canonicalized")
+	}
+	duplicateResponse, duplicateStore := post("/v2/telemetry", token, envelope, true)
+	if duplicateResponse.Code != 200 || duplicateStore.calls != 1 {
+		t.Fatalf("duplicate status=%d calls=%d", duplicateResponse.Code, duplicateStore.calls)
+	}
+	for _, body := range []string{
+		`{"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0,"quality":{"satCount":0}}`,
+		`{"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0,"deviceTime":"2026-11-27T00:00:00Z"}`,
+		`{"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0,"sensors":{"fuelLevel":0}}`,
+	} {
+		w, store := post("/v2/telemetry", token, body, false)
+		if w.Code != 422 || store.calls != 0 {
+			t.Fatalf("metadata accepted: status=%d calls=%d body=%s", w.Code, store.calls, body)
+		}
+	}
+	for _, body := range []string{
+		`{"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0}`,
+		`{"version":1,"fixTime":"2026-11-27T00:00:00Z","latitude":0,"longitude":0,"speedKph":0}`,
+	} {
+		w, store := post("/v2/telemetry", token, body, false)
+		if w.Code != 202 || store.calls != 1 {
+			t.Fatalf("optional speed body status=%d calls=%d", w.Code, store.calls)
+		}
+		if strings.Contains(body, "speedKph") != (store.position.SpeedKPH != nil) {
+			t.Fatalf("optional speed presence lost: %+v", store.position)
+		}
+	}
+	wrongTokenResponse, wrongTokenStore := post("/v2/telemetry", "not-a-token", envelope, false)
+	if wrongTokenResponse.Code != 401 || wrongTokenStore.calls != 0 {
+		t.Fatalf("invalid token status=%d calls=%d", wrongTokenResponse.Code, wrongTokenStore.calls)
+	}
+}
+
+func mustHashToken(t *testing.T, token string) [32]byte {
+	t.Helper()
+	key, err := HashToken(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}

@@ -95,7 +95,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, map[string]string{"status": "ok", "check": "liveness"})
 		return
 	}
-	if r.URL.Path != "/v2/positions" && r.URL.Path != "/v2/positions/latest" {
+	if r.URL.Path != "/v2/positions" && r.URL.Path != "/v2/positions/latest" && r.URL.Path != "/v2/telemetry" {
 		http.NotFound(w, r)
 		return
 	}
@@ -139,30 +139,61 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(415)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	r.Body = http.MaxBytesReader(w, r.Body, MaxEnvelopeSize)
 	defer r.Body.Close()
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
 	var p Position
-	if err := decoder.Decode(&p); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			w.WriteHeader(413)
-		} else {
-			w.WriteHeader(400)
+	var now time.Time
+	if r.URL.Path == "/v2/telemetry" {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				w.WriteHeader(413)
+			} else {
+				w.WriteHeader(400)
+			}
+			return
 		}
-		return
-	}
-	if err := decoder.Decode(new(any)); err != io.EOF {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			w.WriteHeader(413)
-		} else {
-			w.WriteHeader(400)
+		env, err := DecodeEnvelopeStrict(body)
+		if err != nil {
+			write(w, 400, map[string]string{"error": "invalid telemetry envelope"})
+			return
 		}
-		return
+		// This pilot persists only position fields. Reject non-null metadata rather than silently discard it.
+		if env.DeviceTime != nil || env.Quality != nil || env.Sensors != nil {
+			write(w, 422, map[string]string{"error": "telemetry metadata not supported by position-only pilot"})
+			return
+		}
+		now = h.now().UTC()
+		pos, err := ValidateAndNormalize(env, now)
+		if err != nil {
+			write(w, 422, map[string]string{"error": "invalid telemetry fix or version"})
+			return
+		}
+		p = *pos
+	} else {
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&p); err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				w.WriteHeader(413)
+			} else {
+				w.WriteHeader(400)
+			}
+			return
+		}
+		if err := decoder.Decode(new(any)); err != io.EOF {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				w.WriteHeader(413)
+			} else {
+				w.WriteHeader(400)
+			}
+			return
+		}
+		now = h.now().UTC()
 	}
-	now := h.now().UTC()
 	if !valid(p, now) {
 		write(w, 422, map[string]string{"error": "invalid fix"})
 		return
