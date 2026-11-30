@@ -404,7 +404,14 @@ REVOKE ALL ON TABLE zalgps_v2.positions_legacy FROM PUBLIC,zalgps_runtime,zalgps
 GRANT SELECT ON TABLE zalgps_v2.positions_legacy TO zalgps_migrator;
 ALTER TABLE zalgps_v2.positions_legacy ENABLE ROW LEVEL SECURITY;
 ALTER TABLE zalgps_v2.positions_legacy FORCE ROW LEVEL SECURITY;
-CREATE POLICY positions_legacy_migrator_all ON zalgps_v2.positions_legacy FOR ALL TO zalgps_migrator USING (true) WITH CHECK (true);
+DROP POLICY positions_functions_select ON zalgps_v2.positions_legacy;
+DROP POLICY positions_functions_insert ON zalgps_v2.positions_legacy;
+DROP POLICY positions_migrator_all ON zalgps_v2.positions_legacy;
+
+CREATE POLICY positions_legacy_migrator_select
+ON zalgps_v2.positions_legacy
+FOR SELECT TO zalgps_migrator
+USING (true);
 
 -- No triggers on legacy
 

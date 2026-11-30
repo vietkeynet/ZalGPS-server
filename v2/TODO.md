@@ -126,3 +126,5 @@ failed on unused result and undeclared geomExists/outcome. Existing DB-05
 owner should fix and re-run exact-SHA tests; check current branch/CI for
 subsequent fixes before acting. Do not mark migration 0007 DONE yet or
 modify production. AUTH-01 preparation remains contract-only.
+
+DB-05 0007 CI checkpoint: exact SHA 3c742d457, hosted run 46341809463, 107 PASS lines, one FAIL (TestDB07LegacyNoAppRightsNoTriggers), zero test SKIP; DB07 13/14, runtime/worker schema and rollback regressions now pass. Go vet/build were skipped after test failure. Sole observed test blocker: positions_legacy retains three original RLS policies and adds a fourth; intended contract is one migrator-only SELECT policy. Owner supplied the source correction in 0007: remove all three inherited policies on positions_legacy and install one migrator-only SELECT policy. Static diff reviewed; fresh full CI required before acceptance. Do not relax the test, alter migrations 0001–0006, execute a production migration, or start 0008. DB-05 remains IN_PROGRESS.
