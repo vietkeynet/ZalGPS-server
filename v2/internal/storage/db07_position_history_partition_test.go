@@ -161,7 +161,7 @@ func TestDB07UpgradeFromV6WithSeededData(t *testing.T) {
 	// Accept some positions (creates inbox completed + positions + outbox + registry)
 	for i := 0; i < 5; i++ {
 		fp := fmt.Sprintf("%064x", i+100)
-		_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode('01','hex')::bytea, $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
+		_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode(repeat('01',32),'hex'), $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
 			time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC).Add(time.Hour*time.Duration(i)),
 			time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC).Add(time.Hour*time.Duration(i)),
 			fp)
@@ -170,24 +170,19 @@ func TestDB07UpgradeFromV6WithSeededData(t *testing.T) {
 		}
 	}
 
-	// Enqueue pending (reserved in registry)
+	// Each deferred receipt must drain before the next admission on this device.
 	for i := 0; i < 3; i++ {
 		fp := fmt.Sprintf("%064x", i+200)
-		_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.enqueue_pending_position_inbox(decode('01','hex')::bytea, $1, $2, decode($3,'hex'), 3.0, 4.0, 20.0, 100)`,
-			time.Date(2026, 2, 15, 12, 0, 0, 0, time.UTC).Add(time.Hour*time.Duration(i)),
-			time.Date(2026, 2, 15, 12, 0, 0, 0, time.UTC).Add(time.Hour*time.Duration(i)),
-			fp)
-		if err != nil {
-			t.Fatal(err)
+		fix := time.Date(2026, 2, 15, 12, 0, 0, 0, time.UTC).Add(time.Hour * time.Duration(i))
+		var status string
+		if err = p.pool.QueryRow(ctx, `SELECT zalgps_v2.enqueue_pending_position_inbox(decode(repeat('01',32),'hex'),$1,$1,decode($2,'hex'),3.0,4.0,20.0,100)`, fix, fp).Scan(&status); err != nil || status != "accepted" {
+			t.Fatalf("deferred admission %d: %s %v", i, status, err)
+		}
+		var outcome string
+		if err = p.pool.QueryRow(ctx, `SELECT outcome FROM zalgps_v2.drain_positions(10,3,interval '1 minute')`).Scan(&outcome); err != nil || outcome != "completed" {
+			t.Fatalf("deferred drain %d: %s %v", i, outcome, err)
 		}
 	}
-
-	// Drain pending (materializes positions)
-	rows, err := p.pool.Query(ctx, `SELECT * FROM zalgps_v2.drain_positions(10, 3, '1 minute')`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rows.Close()
 
 	// Now run DB-07 migration
 	if err = p.Migrate(ctx); err != nil {
@@ -255,7 +250,7 @@ func TestDB07CrossPartitionSameFingerprintDifferentFixTimeRejected(t *testing.T)
 
 	fp := strings.Repeat("ff", 32)
 	// Insert first position in January
-	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode('01','hex')::bytea, $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
+	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode(repeat('01',32),'hex'), $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
 		time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC),
 		time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC),
 		fp)
@@ -263,16 +258,16 @@ func TestDB07CrossPartitionSameFingerprintDifferentFixTimeRejected(t *testing.T)
 		t.Fatal(err)
 	}
 
-	// Try to insert same fingerprint with different fix_time (February) - should reject
-	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode('01','hex')::bytea, $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
-		time.Date(2026, 2, 15, 12, 0, 0, 0, time.UTC),
-		time.Date(2026, 2, 15, 12, 0, 0, 0, time.UTC),
-		fp)
-	if err == nil {
-		t.Fatal("expected reject for same fingerprint different fix_time")
+	// Public ingest rejects a repeated scoped identity with the duplicate status.
+	var status string
+	err = p.pool.QueryRow(ctx, `SELECT zalgps_v2.accept_position_inbox(decode(repeat('01',32),'hex'),$1,$1,decode($2,'hex'),1.0,2.0,10.0,100)`, time.Date(2026, 2, 15, 12, 0, 0, 0, time.UTC), fp).Scan(&status)
+	if err != nil || status != "duplicate" {
+		t.Fatalf("expected duplicate, got %q %v", status, err)
 	}
-	if !strings.Contains(err.Error(), "immutable canonical_fix_time violation") && !strings.Contains(err.Error(), "duplicate") {
-		t.Fatalf("unexpected error: %v", err)
+	// Direct history writes must also fail on the inconsistent identity.
+	_, err = p.pool.Exec(ctx, `INSERT INTO zalgps_v2.positions(tenant_id,device_id,fingerprint,fix_time,received_at,latitude,longitude,speed_kph) VALUES('reject-test','device',decode($1,'hex'),$2,$2,1,2,10)`, fp, time.Date(2026, 2, 15, 12, 0, 0, 0, time.UTC))
+	if err == nil || (!strings.Contains(err.Error(), "immutable canonical_fix_time violation") && !strings.Contains(err.Error(), "position identity conflict")) {
+		t.Fatalf("expected direct scoped identity conflict, got %v", err)
 	}
 
 	// Verify only one position exists
@@ -312,14 +307,14 @@ func TestDB07SameIdentitySameFixTimeDeduped(t *testing.T) {
 	fixTime := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 
 	// Insert first position
-	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode('01','hex')::bytea, $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
+	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode(repeat('01',32),'hex'), $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
 		fixTime, fixTime, fp)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Insert same identity with SAME fix_time - should dedup (duplicate)
-	result, err := p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode('01','hex')::bytea, $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
+	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode(repeat('01',32),'hex'), $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
 		fixTime, fixTime, fp)
 	if err != nil {
 		t.Fatal(err)
@@ -327,7 +322,7 @@ func TestDB07SameIdentitySameFixTimeDeduped(t *testing.T) {
 
 	// Should return 'duplicate'
 	var ret string
-	err = p.pool.QueryRow(ctx, `SELECT zalgps_v2.accept_position_inbox(decode('01','hex')::bytea, $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
+	err = p.pool.QueryRow(ctx, `SELECT zalgps_v2.accept_position_inbox(decode(repeat('01',32),'hex'), $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
 		fixTime, fixTime, fp).Scan(&ret)
 	if err != nil || ret != "duplicate" {
 		t.Fatalf("expected duplicate, got %q err=%v", ret, err)
@@ -369,7 +364,7 @@ func TestDB07DefaultPartitionCatch(t *testing.T) {
 	// Insert position with fix_time far outside observed range (year 2030)
 	fp := strings.Repeat("dd", 32)
 	futureTime := time.Date(2030, 1, 15, 12, 0, 0, 0, time.UTC)
-	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode('01','hex')::bytea, $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
+	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode(repeat('01',32),'hex'), $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
 		futureTime, futureTime, fp)
 	if err != nil {
 		t.Fatal(err)
@@ -426,20 +421,23 @@ func TestDB07ExplainPruning(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Insert positions in Jan and Feb
-	for i, month := range []int{1, 2} {
+	// Choose two adjacent months within migration's current-plus-12-month horizon.
+	monthStart := time.Now().UTC()
+	monthStart = time.Date(monthStart.Year(), monthStart.Month(), 1, 0, 0, 0, 0, time.UTC)
+	nextMonth := monthStart.AddDate(0, 1, 0)
+	for i, start := range []time.Time{monthStart, nextMonth} {
 		fp := fmt.Sprintf("%064x", i+1000)
-		_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode('01','hex')::bytea, $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
-			time.Date(2026, time.Month(month), 15, 12, 0, 0, 0, time.UTC),
-			time.Date(2026, time.Month(month), 15, 12, 0, 0, 0, time.UTC),
-			fp)
+		fixTime := start.AddDate(0, 0, 14).Add(12 * time.Hour)
+		_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode(repeat('01',32),'hex'), $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`, fixTime, fixTime, fp)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	// EXPLAIN query for January only - must prune every other partition, fail closed otherwise.
-	rows, err := p.pool.Query(ctx, `EXPLAIN (FORMAT TEXT) SELECT * FROM zalgps_v2.positions WHERE tenant_id='prune-test' AND fix_time >= '2026-01-01' AND fix_time < '2026-02-01'`)
+	firstPartition := fmt.Sprintf("positions_%04d_%02d", monthStart.Year(), monthStart.Month())
+	secondPartition := fmt.Sprintf("positions_%04d_%02d", nextMonth.Year(), nextMonth.Month())
+	// EXPLAIN query for first month only - must prune every other partition, fail closed otherwise.
+	rows, err := p.pool.Query(ctx, `EXPLAIN (FORMAT TEXT) SELECT * FROM zalgps_v2.positions WHERE tenant_id='prune-test' AND fix_time >= $1 AND fix_time < $2`, monthStart, nextMonth)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -455,11 +453,11 @@ func TestDB07ExplainPruning(t *testing.T) {
 		t.Fatal(err)
 	}
 	explainOutput := strings.Join(planLines, "\n")
-	if !strings.Contains(explainOutput, "positions_2026_01") {
-		t.Fatalf("expected January partition scan, EXPLAIN: %s", explainOutput)
+	if !strings.Contains(explainOutput, firstPartition) {
+		t.Fatalf("expected partition scan %s, EXPLAIN: %s", firstPartition, explainOutput)
 	}
-	if strings.Contains(explainOutput, "positions_2026_02") {
-		t.Fatalf("February partition not pruned, EXPLAIN: %s", explainOutput)
+	if strings.Contains(explainOutput, secondPartition) {
+		t.Fatalf("partition %s not pruned, EXPLAIN: %s", secondPartition, explainOutput)
 	}
 	if strings.Contains(explainOutput, "positions_default") {
 		t.Fatalf("default partition not pruned, EXPLAIN: %s", explainOutput)
@@ -603,19 +601,19 @@ func TestDB07ACLTriggerGatesPass(t *testing.T) {
 		t.Fatalf("positions_latest_state_update missing: %v", err)
 	}
 
-	// Legacy has NO triggers
+	// Legacy has no user triggers; internal FK triggers may exist.
 	var legacyTriggers int
 	err = p.pool.QueryRow(ctx, `
 		SELECT count(*) FROM pg_catalog.pg_trigger t
 		JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
-		WHERE c.oid = 'zalgps_v2.positions_legacy'::regclass
+		WHERE c.oid = 'zalgps_v2.positions_legacy'::regclass AND NOT t.tgisinternal
 	`).Scan(&legacyTriggers)
 	if err != nil || legacyTriggers != 0 {
 		t.Fatalf("legacy has %d triggers: %v", legacyTriggers, err)
 	}
 
 	// PostGIS location column + GiST on parent
-	var locExists, gistExists bool
+	var locExists, gistExists, geomExists bool
 	err = p.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_attribute WHERE attrelid='zalgps_v2.positions'::regclass AND attname='location')`).Scan(&locExists)
 	if err != nil || !locExists {
 		t.Fatalf("location column missing: %v", err)
@@ -678,7 +676,7 @@ func TestDB07LatestStateTriggerFiresOnPartitionInserts(t *testing.T) {
 	// Insert position via accept (which inserts into partitioned positions)
 	fp1 := strings.Repeat("11", 32)
 	fixTime1 := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
-	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode('01','hex')::bytea, $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
+	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode(repeat('01',32),'hex'), $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
 		fixTime1, fixTime1, fp1)
 	if err != nil {
 		t.Fatal(err)
@@ -694,7 +692,7 @@ func TestDB07LatestStateTriggerFiresOnPartitionInserts(t *testing.T) {
 	// Insert newer position (later fix_time) in different month
 	fp2 := strings.Repeat("22", 32)
 	fixTime2 := time.Date(2026, 2, 15, 12, 0, 0, 0, time.UTC)
-	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode('01','hex')::bytea, $1, $2, decode($3,'hex'), 3.0, 4.0, 20.0, 100)`,
+	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode(repeat('01',32),'hex'), $1, $2, decode($3,'hex'), 3.0, 4.0, 20.0, 100)`,
 		fixTime2, fixTime2, fp2)
 	if err != nil {
 		t.Fatal(err)
@@ -709,7 +707,7 @@ func TestDB07LatestStateTriggerFiresOnPartitionInserts(t *testing.T) {
 	// Insert older fix_time (should NOT update latest_state)
 	fp3 := strings.Repeat("33", 32)
 	fixTime3 := time.Date(2026, 1, 10, 12, 0, 0, 0, time.UTC)
-	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode('01','hex')::bytea, $1, $2, decode($3,'hex'), 5.0, 6.0, 30.0, 100)`,
+	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode(repeat('01',32),'hex'), $1, $2, decode($3,'hex'), 5.0, 6.0, 30.0, 100)`,
 		fixTime3, fixTime3, fp3)
 	if err != nil {
 		t.Fatal(err)
@@ -750,7 +748,7 @@ func TestDB07DrainAcceptResolveOnPartitionedPositions(t *testing.T) {
 	// Enqueue pending (reserved in registry with canonical_fix_time)
 	fp := strings.Repeat("44", 32)
 	fixTime := time.Date(2026, 3, 15, 12, 0, 0, 0, time.UTC)
-	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.enqueue_pending_position_inbox(decode('01','hex')::bytea, $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
+	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.enqueue_pending_position_inbox(decode(repeat('01',32),'hex'), $1, $2, decode($3,'hex'), 1.0, 2.0, 10.0, 100)`,
 		fixTime, fixTime, fp)
 	if err != nil {
 		t.Fatal(err)
@@ -759,7 +757,7 @@ func TestDB07DrainAcceptResolveOnPartitionedPositions(t *testing.T) {
 	// Verify registry has reserved entry with canonical_fix_time
 	var canon time.Time
 	err = p.pool.QueryRow(ctx, `SELECT canonical_fix_time FROM zalgps_v2.event_registry WHERE tenant_id='drain-test' AND fingerprint=decode($1,'hex')`, fp).Scan(&canon)
-	if err != nil || canon != fixTime {
+	if err != nil || !canon.Equal(fixTime) {
 		t.Fatalf("registry canonical_fix_time=%v expected=%v err=%v", canon, fixTime, err)
 	}
 
@@ -768,7 +766,7 @@ func TestDB07DrainAcceptResolveOnPartitionedPositions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var outTenant, outDevice string
+	var outTenant, outDevice, outcome string
 	var outEvent []byte
 	for rows.Next() {
 		if err = rows.Scan(&outTenant, &outDevice, &outEvent, &outcome); err != nil {
@@ -799,7 +797,7 @@ func TestDB07DrainAcceptResolveOnPartitionedPositions(t *testing.T) {
 
 	// Accept new position (should work on partitioned table)
 	fp2 := strings.Repeat("55", 32)
-	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode('01','hex')::bytea, $1, $2, decode($3,'hex'), 3.0, 4.0, 20.0, 100)`,
+	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.accept_position_inbox(decode(repeat('01',32),'hex'), $1, $2, decode($3,'hex'), 3.0, 4.0, 20.0, 100)`,
 		fixTime, fixTime, fp2)
 	if err != nil {
 		t.Fatal(err)
@@ -813,7 +811,7 @@ func TestDB07DrainAcceptResolveOnPartitionedPositions(t *testing.T) {
 
 	// Resolve quarantined (need to quarantine first)
 	fp3 := strings.Repeat("66", 32)
-	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.enqueue_pending_position_inbox(decode('01','hex')::bytea, $1, $2, decode($3,'hex'), 5.0, 6.0, 30.0, 100)`,
+	_, err = p.pool.Exec(ctx, `SELECT zalgps_v2.enqueue_pending_position_inbox(decode(repeat('01',32),'hex'), $1, $2, decode($3,'hex'), 5.0, 6.0, 30.0, 100)`,
 		fixTime, fixTime, fp3)
 	if err != nil {
 		t.Fatal(err)
