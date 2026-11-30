@@ -1015,7 +1015,7 @@ func TestDB07CutoverFailureRollsBackFully(t *testing.T) {
 		t.Fatalf("expected ambiguous inbox reservation cutover failure, got %v", err)
 	}
 	var kind string
-	if err = p.pool.QueryRow(ctx, `SELECT relkind FROM pg_class WHERE oid='zalgps_v2.positions'::regclass`).Scan(&kind); err != nil || kind != "r" {
+	if err = p.pool.QueryRow(ctx, `SELECT relkind::text FROM pg_class WHERE oid='zalgps_v2.positions'::regclass`).Scan(&kind); err != nil || kind != "r" {
 		t.Fatalf("positions relkind=%q err=%v", kind, err)
 	}
 	var n int
