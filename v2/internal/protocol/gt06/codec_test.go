@@ -31,7 +31,7 @@ func TestCodecReadAppliesDirectionsAndYearPivot(t *testing.T) {
 	frame := positionFixture()
 	frame[4] = 99
 	frame[6] = 28
-	binaryCourse := uint16(0x1474) &^ 0x0c00 // Clear north and east direction bits: south and west.
+	binaryCourse := (uint16(0x1474) &^ 0x0400) | 0x0800 // Clear north and set west.
 	frame[20], frame[21] = byte(binaryCourse>>8), byte(binaryCourse)
 	binary.BigEndian.PutUint16(frame[32:34], crcITU(frame[2:32]))
 	position, err := (Codec{}).Read(bytes.NewReader(frame))
