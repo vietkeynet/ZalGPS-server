@@ -5,7 +5,7 @@ Source of reference: Traccar legacy commit 83d7f889c2aec641d94fc6a40c8398995481f
 | Protocol family | Target transport | Priority | V2 state | Acceptance focus |
 |---|---|---|---|---|
 | Native ZalGPS JSON | HTTP; HTTPS at deployment | P0 | TESTED (pilot only) | authenticated scoped ingest, durable commit, duplicate, late |
-| OsmAnd | HTTP | P1 | CANDIDATE (strict position-only pilot) | query/form subset; auth limits, timestamp and unit parity; Client sender compatibility NOT VERIFIED |
+| OsmAnd | HTTP | P1 | TESTED (strict position-only pilot) | query/form subset; auth limits, timestamp and unit parity; Client sender compatibility NOT VERIFIED |
 | GT06 | TCP, per variant | P1 | LEGACY_REFERENCE | login, frame/CRC, heartbeat, GPS, ACK |
 | Teltonika 8/8E | TCP/UDP | P1 | LEGACY_REFERENCE | IMEI/session, AVL/IO, batch ACK |
 | GPS103/TK103 | per variant | P1 | LEGACY_REFERENCE | text framing, time, status |
@@ -19,8 +19,8 @@ Source of reference: Traccar legacy commit 83d7f889c2aec641d94fc6a40c8398995481f
 
 LEGACY_REFERENCE = Java source exists (not a verified running deployment); PORTED = Go code exists; TESTED = automated checks for specified scope; HARDWARE_VERIFIED = physical model+firmware+transport tested; CERTIFIED = applicable documented approval. A protocol family is not a hardware certification. No real IMEI/SIM/packet traces in public matrix. Maintain private serial/model test inventory and sanitized synthetic fixtures. Commands deny by default; no remote vehicle immobilization in MVP.
 
-## PROTO-02 OsmAnd HTTP candidate
-The candidate accepts GET/POST query parameters or POST
+## PROTO-02 OsmAnd HTTP position-only pilot
+The tested pilot accepts GET/POST query parameters or POST
 `application/x-www-form-urlencoded` bodies, with one source per request. The
 versioned path is `/v2/osmand`; a lower-case 64-hex bearer device token is
 required. Each query/body is limited to 4096 bytes and at most 16 pairs;
@@ -53,3 +53,5 @@ connection counts, closes active connections on cancellation or Close, and relea
 capacity on exit. Existing synthetic `net.Pipe` and in-memory tests are a candidate
 fixture harness only, not a public simulator or protocol compatibility claim. No
 live ports, device codec or hardware validation are included.
+
+OsmAnd exact hosted CI 46628967596 passed on 7dbdb0dc0c466ca6d936b6b9d8e17dae425a890e, including role-separated PostgreSQL parity. This does not certify arbitrary senders.
