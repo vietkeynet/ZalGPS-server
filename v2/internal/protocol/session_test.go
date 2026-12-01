@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/vietkeynet/ZalGPS-server/v2/internal/ingest"
+	"github.com/vietkeynet/ZalGPS-server/v2/internal/protocol/gt06"
 )
 
 type fixtureStore struct {
@@ -157,6 +158,60 @@ func TestSessionRejectsInvalidCodecPositions(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGT06SessionAcceptsDuplicateAndRejectsNoFixOrStoreError(t *testing.T) {
+	frame := gt06FrameFixture()
+	key := [32]byte{9, 8, 7}
+	received := time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC)
+	store := &fixtureStore{inserted: true}
+	session := Session{Codec: gt06.Codec{}, Store: store, Key: key, ReceivedAt: func() time.Time { return received }}
+	ack, err := session.Accept(context.Background(), bytes.NewReader(frame))
+	if err != nil || ack.Status != AcceptAccepted || store.calls != 1 || store.keys[0] != key {
+		t.Fatalf("accepted ack=%v err=%v calls=%d", ack, err, store.calls)
+	}
+	if got := store.positions[0].FixTime; !got.Equal(time.Date(2024, 2, 29, 23, 59, 58, 0, time.UTC)) {
+		t.Fatalf("stored fix time = %v", got)
+	}
+	store.inserted = false
+	ack, err = session.Accept(context.Background(), bytes.NewReader(frame))
+	if err != nil || ack.Status != AcceptDuplicate {
+		t.Fatalf("duplicate ack=%v err=%v", ack, err)
+	}
+	noFix := append([]byte(nil), frame...)
+	course := binary.BigEndian.Uint16(noFix[20:22]) &^ 0x1000
+	binary.BigEndian.PutUint16(noFix[20:22], course)
+	binary.BigEndian.PutUint16(noFix[32:34], gt06CRC(noFix[2:32]))
+	ack, err = session.Accept(context.Background(), bytes.NewReader(noFix))
+	if !errors.Is(err, gt06.ErrNoFix) || ack.Status != 0 || store.calls != 2 {
+		t.Fatalf("no-fix ack=%v err=%v calls=%d", ack, err, store.calls)
+	}
+	store.err = errors.New("durable accept failed")
+	ack, err = session.Accept(context.Background(), bytes.NewReader(frame))
+	if err == nil || ack.Status != 0 || store.calls != 3 {
+		t.Fatalf("store error ack=%v err=%v calls=%d", ack, err, store.calls)
+	}
+}
+
+func gt06FrameFixture() []byte {
+	frame := []byte{0x78, 0x78, 0x1f, 0x12, 0x24, 0x02, 0x1d, 0x17, 0x3b, 0x3a, 0xc5, 0x05, 0xf5, 0xe1, 0x00, 0x0b, 0x71, 0xb0, 0x00, 0x2a, 0x14, 0x74, 0x01, 0x34, 0x02, 0x12, 0x34, 0x01, 0x02, 0x03, 0xab, 0xcd, 0, 0, 0x0d, 0x0a}
+	binary.BigEndian.PutUint16(frame[32:34], gt06CRC(frame[2:32]))
+	return frame
+}
+
+func gt06CRC(data []byte) uint16 {
+	crc := uint16(0xffff)
+	for _, b := range data {
+		crc ^= uint16(b)
+		for range 8 {
+			if crc&1 != 0 {
+				crc = crc>>1 ^ 0x8408
+			} else {
+				crc >>= 1
+			}
+		}
+	}
+	return ^crc
 }
 
 func TestCommandsDeniedByDefault(t *testing.T) {

@@ -6,7 +6,7 @@ Source of reference: Traccar legacy commit 83d7f889c2aec641d94fc6a40c8398995481f
 |---|---|---|---|---|
 | Native ZalGPS JSON | HTTP; HTTPS at deployment | P0 | TESTED (pilot only) | authenticated scoped ingest, durable commit, duplicate, late |
 | OsmAnd | HTTP | P1 | TESTED (strict position-only pilot) | query/form subset; auth limits, timestamp and unit parity; Client sender compatibility NOT VERIFIED |
-| GT06 | TCP, per variant | P1 | CANDIDATE (short-frame CRC/framing; status-only decode) | heartbeat `0x13` field validation; login, GPS, ACK, variants and long frames deferred |
+| GT06 | TCP, per variant | P1 | CANDIDATE (standard short `0x12` codec and heartbeat `0x13`) | GPS position subset; heartbeat field validation; login, wire ACK, variants and long frames deferred |
 | Teltonika 8/8E | TCP/UDP | P1 | LEGACY_REFERENCE | IMEI/session, AVL/IO, batch ACK |
 | GPS103/TK103 | per variant | P1 | LEGACY_REFERENCE | text framing, time, status |
 | H02 | per variant | P1 | LEGACY_REFERENCE | framing, ID, GPS, status |
@@ -76,5 +76,10 @@ serial number (inclusive); stored CRC is big-endian. Algorithm uses initial
 and final complement. Definition follows Concox *GPS Tracker Communication
 Protocol (GT06), v1.8.1*, sections 4.2, 4.6, 4.7, 5.4.1, 5.4.3, and Appendix A:
 https://www.traccar.org/protocol/5023-gt06/GT06_GPS_Tracker_Communication_Protocol_v1.8.1.pdf
-No login/session handling, IMEI processing, authentication, metadata persistence,
-ACK, listener, or hardware/variant compatibility is included.
+`Codec` decodes the standard short `0x12` GPS frame to `ingest.Position` and
+rejects no-fix positions. It maps timestamps to UTC using legacy `2000 + yy`
+years. `Session.Accept` requires a trusted caller-supplied key and returns an
+internal accepted/duplicate outcome only after `Store.Accept` succeeds. This is
+not a wire ACK; there is no login resolver or `Transport`/live listener. Fake
+store tests establish acceptance plumbing only, not PostgreSQL durability.
+No hardware or variant compatibility is claimed.
