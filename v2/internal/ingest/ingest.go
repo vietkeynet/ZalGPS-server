@@ -95,7 +95,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, map[string]string{"status": "ok", "check": "liveness"})
 		return
 	}
-	if r.URL.Path != "/v2/positions" && r.URL.Path != "/v2/positions/latest" && r.URL.Path != "/v2/telemetry" {
+	if r.URL.Path != "/v2/positions" && r.URL.Path != "/v2/positions/latest" && r.URL.Path != "/v2/telemetry" && r.URL.Path != "/v2/osmand" {
 		http.NotFound(w, r)
 		return
 	}
@@ -127,6 +127,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		write(w, 200, record)
+		return
+	}
+	if r.URL.Path == "/v2/osmand" {
+		h.acceptOsmAnd(ctx, w, r, key)
 		return
 	}
 	if r.Method != http.MethodPost {

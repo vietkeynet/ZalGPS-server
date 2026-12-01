@@ -5,7 +5,7 @@ Source of reference: Traccar legacy commit 83d7f889c2aec641d94fc6a40c8398995481f
 | Protocol family | Target transport | Priority | V2 state | Acceptance focus |
 |---|---|---|---|---|
 | Native ZalGPS JSON | HTTP; HTTPS at deployment | P0 | TESTED (pilot only) | authenticated scoped ingest, durable commit, duplicate, late |
-| OsmAnd | HTTP | P1 | PLANNED | mobile params/time/units, auth compatibility |
+| OsmAnd | HTTP | P1 | CANDIDATE (strict position-only pilot) | query/form subset; auth limits, timestamp and unit parity; Client sender compatibility NOT VERIFIED |
 | GT06 | TCP, per variant | P1 | LEGACY_REFERENCE | login, frame/CRC, heartbeat, GPS, ACK |
 | Teltonika 8/8E | TCP/UDP | P1 | LEGACY_REFERENCE | IMEI/session, AVL/IO, batch ACK |
 | GPS103/TK103 | per variant | P1 | LEGACY_REFERENCE | text framing, time, status |
@@ -18,6 +18,24 @@ Source of reference: Traccar legacy commit 83d7f889c2aec641d94fc6a40c8398995481f
 | JT/T 1078/video | separate service | P2 | OUT_OF_MVP | media isolation and authorized access |
 
 LEGACY_REFERENCE = Java source exists (not a verified running deployment); PORTED = Go code exists; TESTED = automated checks for specified scope; HARDWARE_VERIFIED = physical model+firmware+transport tested; CERTIFIED = applicable documented approval. A protocol family is not a hardware certification. No real IMEI/SIM/packet traces in public matrix. Maintain private serial/model test inventory and sanitized synthetic fixtures. Commands deny by default; no remote vehicle immobilization in MVP.
+
+## PROTO-02 OsmAnd HTTP candidate
+The candidate accepts GET/POST query parameters or POST
+`application/x-www-form-urlencoded` bodies, with one source per request. The
+versioned path is `/v2/osmand`; a lower-case 64-hex bearer device token is
+required. Each query/body is limited to 4096 bytes and at most 16 pairs;
+values are limited to 128 bytes and duplicate keys rejected. Supported
+fields are `lat`/`lon` or `location=lat,lon`, required `timestamp`, and optional
+`speed` in knots. Numeric timestamps follow the legacy seconds/milliseconds
+discriminator; textual timestamps require RFC3339 with an explicit timezone.
+JSON bodies, legacy wire IDs, unknown fields and metadata are unsupported and
+rejected; device identity comes only from the bearer token. Client sender
+compatibility is NOT VERIFIED. Success returns empty HTTP 200 for both new and
+duplicate durable fixes; storage failures return non-success. No commands in
+responses. Query strings contain sensitive locations: deployment must disable
+or redact URI/query access logging for this endpoint and require TLS. Prefer
+POST form for new clients. Hardware, full legacy compatibility and production
+acceptance remain unverified.
 
 ## PROTO-01 bounded profile and transport seams
 The Go SDK has immutable-by-copy profiles keyed by explicit ID/version, transport
