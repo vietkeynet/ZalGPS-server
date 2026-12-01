@@ -162,3 +162,15 @@ simulator, hardware validation, or completion of PROTO-01. Gofmt and `git diff -
 passed; Go tests/build were not run under task constraints.
 
 PROTO-01 coordinator checkpoint: exact d1d1f7ad228240096df52a6974eea615c4b935f6 [hosted CI 46478769730 SUCCESS](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46478769730), 155 PASS lines including fuzz seeds, zero FAIL/SKIP. Reviewed next session candidate, corrected missing imports, reused canonical ingest normalization, kept synthetic codec test-only and added cancellation/immutable signed-zero fixture. Next candidate requires exact hosted CI; transport deadlines/listeners/registry/simulator remain pending.
+
+PROTO-01 session checkpoint accepted for SDK unit scope: exact 0e49a6834e3c9e15dbb6e211d86faebe3bb519a4 [hosted CI 46540868923 SUCCESS](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46540868923), 168 PASS lines including subtests/fuzz seeds, zero FAIL/SKIP, vet/build and CTRL01 checks PASS. Session fixture tests establish accepted/duplicate ACK only after successful Store.Accept, invalid frame and command denial, canonical position and cancellation. No hardware or live transport acceptance. Next registry/profile allowlist, bounded transport seam and fixture simulator; PROTO-01 remains IN_PROGRESS.
+
+PROTO-01 profile/transport increment: added value-copy profile registry with
+explicit allowlist, bounded frames/deadlines/connections, durable-accept-only ACK
+policy, position-only metadata capability validation, and caller-owned connection
+serving with cancellation close/release. Synthetic `net.Pipe` and in-memory fixtures
+cover profile fail-closed lookup, fragmentation/ACK, connection limit/cleanup and
+short writes. No listeners, live protocols, model matching or hardware claims.
+`gofmt` and `git diff --check` passed; Go tests/build/vet were not run by request.
+
+PROTO-01 coordinator review: enforced profile total wire-frame read budget and ACK size in transport, bounded registry size/ID and total connection count, supplied per-frame context timeout to Store.Accept, normalized canceled write errors and added negative fixtures. CI pending. Codec is trusted to consume exactly one complete frame; no live network listener or protocol implementation.
