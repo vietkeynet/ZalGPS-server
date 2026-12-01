@@ -69,7 +69,19 @@ func TestDecodePositionConcoxStatusExample(t *testing.T) {
 		t.Fatalf("unexpected documented course-status decode: %+v", got)
 	}
 }
+func TestDecodePositionPreservesDifferentialStatus(t *testing.T) {
+	f := positionFixture()
+	binary.BigEndian.PutUint16(f[20:22], 0x3474)
+	binary.BigEndian.PutUint16(f[32:34], crcITU(f[2:32]))
+	got, err := DecodePosition(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.HasFix || !got.North || !got.East || got.CourseStatus != 0x3474 {
+		t.Fatalf("differential-status bit not preserved: %+v", got)
+	}
 
+}
 func TestDecodePositionNoFixAndBounds(t *testing.T) {
 	f := positionFixture()
 	f[20], f[21] = 0x04, 0x74 // no fix, north, east; course 116.
@@ -103,7 +115,7 @@ func TestDecodePositionNoFixAndBounds(t *testing.T) {
 			}
 		})
 	}
-	for _, reserved := range []uint16{0x4000, 0x8000, 0x0020} {
+	for _, reserved := range []uint16{0x4000, 0x8000} {
 		f := positionFixture()
 		binary.BigEndian.PutUint16(f[20:22], 0x1474|reserved)
 		binary.BigEndian.PutUint16(f[32:34], crcITU(f[2:32]))

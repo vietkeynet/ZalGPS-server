@@ -67,7 +67,7 @@ func DecodePosition(frame []byte) (Position, error) {
 	lat := binary.BigEndian.Uint32(frame[11:15])
 	lon := binary.BigEndian.Uint32(frame[15:19])
 	course := binary.BigEndian.Uint16(frame[20:22])
-	if lat > 162000000 || lon > 324000000 || course&0xc020 != 0 || course&0x03ff > 360 {
+	if lat > 162000000 || lon > 324000000 || course&0xc000 != 0 || course&0x03ff > 360 {
 		return position, fmt.Errorf("%w: position field out of range", ErrFrame)
 	}
 	copy(position.Timestamp[:], frame[4:10])
