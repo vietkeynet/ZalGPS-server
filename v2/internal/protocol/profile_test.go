@@ -78,14 +78,25 @@ func TestProfileReadBodyBound(t *testing.T) {
 	}
 }
 
-type transportStore struct {
-	calls    int
+type transportStoreOutcome struct {
 	inserted bool
 	err      error
 }
 
+type transportStore struct {
+	calls    int
+	inserted bool
+	err      error
+	outcomes []transportStoreOutcome
+}
+
 func (s *transportStore) Accept(context.Context, [32]byte, ingest.Position, time.Time) (bool, error) {
 	s.calls++
+	if len(s.outcomes) > 0 {
+		outcome := s.outcomes[0]
+		s.outcomes = s.outcomes[1:]
+		return outcome.inserted, outcome.err
+	}
 	return s.inserted, s.err
 }
 func (*transportStore) Latest(context.Context, [32]byte) (ingest.Record, error) {
@@ -153,6 +164,85 @@ func TestTransportDeadlineACKAndConnectionCapacity(t *testing.T) {
 		t.Fatalf("connection capacity leaked: %v", err)
 	}
 	transport.release(profile.ID, server)
+}
+
+func TestSyntheticTransportAcceptedDuplicateAndStoreFailure(t *testing.T) {
+	profile := validTestProfile()
+	registry, err := NewRegistry([]Profile{profile}, []string{profile.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := NewTransport(registry)
+	server, client := net.Pipe()
+	defer client.Close()
+	storeErr := errors.New("synthetic durable accept failure")
+	store := &transportStore{outcomes: []transportStoreOutcome{{inserted: true}, {inserted: false}, {err: storeErr}}}
+	received := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	session := &Session{Codec: SyntheticCodec{}, Store: store, ReceivedAt: func() time.Time { return received }}
+	done := make(chan error, 1)
+	go func() {
+		done <- transport.ServeConn(context.Background(), profile.ID, server, session, func(ack ACK) []byte {
+			return []byte{byte(ack.Status)}
+		})
+	}()
+	firstTime := time.Date(2024, 2, 3, 4, 5, 6, 0, time.UTC)
+	first := fixtureFrame(1000000, -2000000, firstTime)
+	// Repeat the identical wire frame to exercise the duplicate ACK path.
+	second := append([]byte(nil), first...)
+	writeFragmented := func(frame []byte) error {
+		for i := 0; i < len(frame); i += 3 {
+			end := min(i+3, len(frame))
+			if err := client.SetWriteDeadline(time.Now().Add(time.Second)); err != nil {
+				return err
+			}
+			if _, err := client.Write(frame[i:end]); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	readStatus := func(want AcceptStatus) {
+		t.Helper()
+		_ = client.SetReadDeadline(time.Now().Add(time.Second))
+		var got [1]byte
+		if _, err := io.ReadFull(client, got[:]); err != nil || AcceptStatus(got[0]) != want {
+			t.Fatalf("ACK=%d want=%d err=%v", got[0], want, err)
+		}
+	}
+	writeDone := make(chan error, 1)
+	go func() {
+		writeDone <- writeFragmented(append(append([]byte{}, first...), second...))
+	}()
+	readStatus(AcceptAccepted)
+	readStatus(AcceptDuplicate)
+	select {
+	case err := <-writeDone:
+		if err != nil {
+			t.Fatalf("write concatenated frames: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("fragmented frame writer did not finish")
+	}
+	third := fixtureFrame(5000000, 6000000, firstTime.Add(2*time.Minute))
+	if err := writeFragmented(third); err != nil {
+		t.Fatalf("write failure frame: %v", err)
+	}
+	_ = client.SetReadDeadline(time.Now().Add(time.Second))
+	var unexpected [1]byte
+	if _, err := io.ReadFull(client, unexpected[:]); err == nil {
+		t.Fatalf("store failure emitted ACK %d", unexpected[0])
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, storeErr) {
+			t.Fatalf("transport error=%v, want store failure", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("transport did not terminate after store failure")
+	}
+	if store.calls != 3 {
+		t.Fatalf("Store.Accept calls=%d, want 3", store.calls)
+	}
 }
 
 func TestTransportReadDeadlineReleasesCapacity(t *testing.T) {

@@ -20,15 +20,18 @@ Source of reference: Traccar legacy commit 83d7f889c2aec641d94fc6a40c8398995481f
 LEGACY_REFERENCE = Java source exists (not a verified running deployment); PORTED = Go code exists; TESTED = automated checks for specified scope; HARDWARE_VERIFIED = physical model+firmware+transport tested; CERTIFIED = applicable documented approval. A protocol family is not a hardware certification. No real IMEI/SIM/packet traces in public matrix. Maintain private serial/model test inventory and sanitized synthetic fixtures. Commands deny by default; no remote vehicle immobilization in MVP.
 
 ## PROTO-01 bounded profile and transport seams
-The Go SDK now defines immutable-by-copy profiles keyed by explicit ID/version,
-transport kind, maximum total wire-frame bytes, read/accept deadline, per-profile connection cap,
-durable-accept ACK policy and metadata capability bits. Unknown, duplicate, invalid,
-or disabled profiles fail closed; no binary auto-detection, mutable profile reload,
-listener, or model/firmware matching is implemented. The current ingest contract
-accepts normalized position only. Nonzero metadata capability bits are rejected;
-quality, sensors, device time and other metadata must not be claimed or discarded.
+The Go SDK has immutable-by-copy profiles keyed by explicit ID/version, transport
+kind, maximum total wire-frame bytes, read/accept deadline, per-profile connection
+cap, durable-accept ACK policy and metadata capability bits. Unknown, duplicate,
+invalid or disabled profiles fail closed. No binary auto-detection, mutable profile
+reload, listener or model/firmware matching is implemented. The current ingest
+contract accepts normalized position only. Nonzero metadata capability bits are
+rejected; quality, sensors, device time and other metadata must not be claimed or
+discarded.
 
 The transport seam serves only caller-supplied connections, applies read/write
-deadlines, bounds per-frame reads and ACK size, caps registry/profile/global connection counts, closes active connections on cancellation
-or Close, and releases capacity on exit. Synthetic net.Pipe fixtures only; no live
-ports or device codec/hardware validation are included.
+deadlines, bounds per-frame reads and ACK size, caps registry/profile/global
+connection counts, closes active connections on cancellation or Close, and releases
+capacity on exit. Existing synthetic `net.Pipe` and in-memory tests are a candidate
+fixture harness only, not a public simulator or protocol compatibility claim. No
+live ports, device codec or hardware validation are included.
