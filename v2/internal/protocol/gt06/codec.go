@@ -37,10 +37,10 @@ func (Codec) Read(r io.Reader) (ingest.Position, error) {
 	}
 	latitude, longitude := 0.0, 0.0
 	if decoded.LatitudeRaw != 0 {
-		latitude = signLat * float64(decoded.LatitudeRaw) * (180.0 / 30_000_000.0)
+		latitude = signLat * float64(decoded.LatitudeRaw) / 1_800_000
 	}
 	if decoded.LongitudeRaw != 0 {
-		longitude = signLon * float64(decoded.LongitudeRaw) * (360.0 / 60_000_000.0)
+		longitude = signLon * float64(decoded.LongitudeRaw) / 1_800_000
 	}
 	speed := float64(decoded.Speed)
 	return ingest.Position{

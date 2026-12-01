@@ -19,7 +19,7 @@ func TestCodecReadMapsPosition(t *testing.T) {
 	if !position.FixTime.Equal(time.Date(2024, 2, 29, 23, 59, 58, 0, time.UTC)) {
 		t.Fatalf("FixTime = %v", position.FixTime)
 	}
-	if position.Latitude == nil || *position.Latitude != 600 || position.Longitude == nil || *position.Longitude != 1152 {
+	if position.Latitude == nil || math.Abs(*position.Latitude-55.55555555555556) > 1e-12 || position.Longitude == nil || math.Abs(*position.Longitude-106.66666666666667) > 1e-12 {
 		t.Fatalf("coordinates = %v, %v", position.Latitude, position.Longitude)
 	}
 	if position.SpeedKPH == nil || *position.SpeedKPH != 42 {
@@ -30,6 +30,7 @@ func TestCodecReadMapsPosition(t *testing.T) {
 func TestCodecReadAppliesDirectionsAndYearPivot(t *testing.T) {
 	frame := positionFixture()
 	frame[4] = 99
+	frame[6] = 28
 	binaryCourse := uint16(0x1474) &^ 0x0c00
 	frame[20], frame[21] = byte(binaryCourse>>8), byte(binaryCourse)
 	binary.BigEndian.PutUint16(frame[32:34], crcITU(frame[2:32]))
@@ -37,7 +38,7 @@ func TestCodecReadAppliesDirectionsAndYearPivot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if position.Latitude == nil || *position.Latitude != -600 || position.Longitude == nil || *position.Longitude != -1152 {
+	if position.Latitude == nil || math.Abs(*position.Latitude+55.55555555555556) > 1e-12 || position.Longitude == nil || math.Abs(*position.Longitude+106.66666666666667) > 1e-12 {
 		t.Fatalf("signed coordinates = %v, %v", position.Latitude, position.Longitude)
 	}
 	if position.FixTime.Year() != 2099 {
