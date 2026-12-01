@@ -53,7 +53,7 @@ func TestDecodePositionFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Timestamp != [6]byte{0x24, 2, 0x1d, 0x17, 0x3b, 0x3a} || got.LatitudeRaw != 100000000 || got.LongitudeRaw != 192000000 || got.Speed != 42 || got.CourseStatus != 0x1474 || got.Satellites != 5 || !got.HasFix || !got.North || !got.East || got.MCC != 0x0134 || got.MNC != 2 || got.LAC != 0x1234 || got.CellID != 0x010203 || got.Serial != 0xabcd {
+	if got.Timestamp != [6]byte{24, 2, 0x1d, 0x17, 0x3b, 0x3a} || got.LatitudeRaw != 100000000 || got.LongitudeRaw != 192000000 || got.Speed != 42 || got.CourseStatus != 0x1474 || got.Satellites != 5 || !got.HasFix || !got.North || !got.East || got.MCC != 0x0134 || got.MNC != 2 || got.LAC != 0x1234 || got.CellID != 0x010203 || got.Serial != 0xabcd {
 		t.Fatalf("unexpected position: %+v", got)
 	}
 }
