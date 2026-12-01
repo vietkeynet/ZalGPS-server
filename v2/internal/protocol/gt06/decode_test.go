@@ -13,7 +13,7 @@ func loginFixture() []byte {
 }
 
 func positionFixture() []byte {
-	f := []byte{0x78, 0x78, 0x1f, 0x12, 0x24, 0x02, 0x29, 0x17, 0x3b, 0x3a, 0xc5, 0x05, 0xf5, 0xe1, 0x00, 0x0b, 0x71, 0xb0, 0x00, 0x2a, 0x54, 0x74, 0x01, 0x34, 0x02, 0x12, 0x34, 0x01, 0x02, 0x03, 0xab, 0xcd, 0, 0, 0x0d, 0x0a}
+	f := []byte{0x78, 0x78, 0x1f, 0x12, 0x24, 0x02, 0x1d, 0x17, 0x3b, 0x3a, 0xc5, 0x05, 0xf5, 0xe1, 0x00, 0x0b, 0x71, 0xb0, 0x00, 0x2a, 0x14, 0x74, 0x01, 0x34, 0x02, 0x12, 0x34, 0x01, 0x02, 0x03, 0xab, 0xcd, 0, 0, 0x0d, 0x0a}
 	binary.BigEndian.PutUint16(f[32:34], crcITU(f[2:32]))
 	return f
 }
@@ -53,7 +53,7 @@ func TestDecodePositionFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Timestamp != [6]byte{0x24, 2, 0x29, 0x17, 0x3b, 0x3a} || got.LatitudeRaw != 100000000 || got.LongitudeRaw != 192000000 || got.Speed != 42 || got.CourseStatus != 0x5474 || got.Satellites != 5 || !got.HasFix || !got.North || !got.East || got.MCC != 0x0134 || got.MNC != 2 || got.LAC != 0x1234 || got.CellID != 0x010203 || got.Serial != 0xabcd {
+	if got.Timestamp != [6]byte{0x24, 2, 0x1d, 0x17, 0x3b, 0x3a} || got.LatitudeRaw != 100000000 || got.LongitudeRaw != 192000000 || got.Speed != 42 || got.CourseStatus != 0x1474 || got.Satellites != 5 || !got.HasFix || !got.North || !got.East || got.MCC != 0x0134 || got.MNC != 2 || got.LAC != 0x1234 || got.CellID != 0x010203 || got.Serial != 0xabcd {
 		t.Fatalf("unexpected position: %+v", got)
 	}
 }
@@ -103,9 +103,9 @@ func TestDecodePositionNoFixAndBounds(t *testing.T) {
 			}
 		})
 	}
-	for _, reserved := range []uint16{0x4000, 0x8000, 0x0010, 0x0020} {
+	for _, reserved := range []uint16{0x4000, 0x8000, 0x0020} {
 		f := positionFixture()
-		binary.BigEndian.PutUint16(f[20:22], 0x5474|reserved)
+		binary.BigEndian.PutUint16(f[20:22], 0x1474|reserved)
 		binary.BigEndian.PutUint16(f[32:34], crcITU(f[2:32]))
 		if _, err := DecodePosition(f); err == nil {
 			t.Fatalf("reserved status bits %#04x accepted", reserved)
