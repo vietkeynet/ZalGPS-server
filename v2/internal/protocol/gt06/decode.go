@@ -33,7 +33,7 @@ func DecodeLogin(frame []byte) (Login, error) {
 	return login, nil
 }
 
-// Timestamp stores UTC calendar components in wire order [year, month, day, hour, minute, second]; year remains raw, with leap-day validation using year modulo four.
+// Timestamp stores UTC calendar components in wire order [year, month, day, hour, minute, second]; year is offset from 2000.
 type Position struct {
 	Timestamp    [6]byte
 	LatitudeRaw  uint32
@@ -72,12 +72,14 @@ func DecodePosition(frame []byte) (Position, error) {
 	}
 	copy(position.Timestamp[:], frame[4:10])
 	ts := position.Timestamp
-	monthDays := [...]byte{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
-	if ts[1] < 1 || ts[1] > 12 || ts[2] < 1 || ts[3] > 23 || ts[4] > 59 || ts[5] > 59 {
+	// GT06 year byte represents 2000..2099; validate calendar dates against Gregorian leap years.
+	if ts[0] > 99 || ts[1] < 1 || ts[1] > 12 || ts[2] < 1 || ts[3] > 23 || ts[4] > 59 || ts[5] > 59 {
 		return Position{}, fmt.Errorf("%w: timestamp component out of range", ErrFrame)
 	}
-	if ts[1] == 2 && ts[0]%4 == 0 {
-		monthDays[1] = 29 // Wire year interpreted modulo four; no century/year pivot is applied.
+	year := int(ts[0]) + 2000
+	monthDays := [...]byte{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
+	if ts[1] == 2 && (year%400 == 0 || year%4 == 0 && year%100 != 0) {
+		monthDays[1] = 29
 	}
 	if ts[2] > monthDays[ts[1]-1] {
 		return Position{}, fmt.Errorf("%w: timestamp day out of range", ErrFrame)

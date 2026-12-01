@@ -123,17 +123,28 @@ func TestDecodePositionNoFixAndBounds(t *testing.T) {
 			t.Fatalf("reserved status bits %#04x accepted", reserved)
 		}
 	}
-	for _, date := range [][3]byte{{0x24, 2, 30}, {0x24, 4, 31}, {0x24, 2, 29}, {0x25, 2, 29}} {
+	dates := []struct {
+		date  [3]byte
+		valid bool
+	}{
+		{[3]byte{24, 2, 29}, true},
+		{[3]byte{0, 2, 29}, true},
+		{[3]byte{0, 3, 1}, true},
+		{[3]byte{24, 2, 30}, false},
+		{[3]byte{24, 4, 31}, false},
+		{[3]byte{25, 2, 29}, false},
+		{[3]byte{99, 2, 29}, false},
+		{[3]byte{100, 1, 1}, false},
+	}
+	for _, tc := range dates {
 		f := positionFixture()
-		f[4], f[5], f[6] = date[0], date[1], date[2]
+		f[4], f[5], f[6] = tc.date[0], tc.date[1], tc.date[2]
 		binary.BigEndian.PutUint16(f[32:34], crcITU(f[2:32]))
 		_, err := DecodePosition(f)
-		if date[0] == 0x24 && date[1] == 2 && date[2] == 29 {
-			if err != nil {
-				t.Fatalf("wire year divisible by four permits Feb 29: %v", err)
-			}
-		} else if err == nil {
-			t.Fatalf("impossible date accepted: %v", date)
+		if tc.valid && err != nil {
+			t.Fatalf("valid date rejected: %v: %v", tc.date, err)
+		} else if !tc.valid && err == nil {
+			t.Fatalf("impossible date accepted: %v", tc.date)
 		}
 	}
 	for name, mutate := range map[string]func([]byte){
