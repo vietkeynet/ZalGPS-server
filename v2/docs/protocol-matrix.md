@@ -6,7 +6,7 @@ Source of reference: Traccar legacy commit 83d7f889c2aec641d94fc6a40c8398995481f
 |---|---|---|---|---|
 | Native ZalGPS JSON | HTTP; HTTPS at deployment | P0 | TESTED (pilot only) | authenticated scoped ingest, durable commit, duplicate, late |
 | OsmAnd | HTTP | P1 | TESTED (strict position-only pilot) | query/form subset; auth limits, timestamp and unit parity; Client sender compatibility NOT VERIFIED |
-| GT06 | TCP, per variant | P1 | LEGACY_REFERENCE | login, frame/CRC, heartbeat, GPS, ACK |
+| GT06 | TCP, per variant | P1 | CANDIDATE (short-frame CRC/framing only) | bounded length/end marker; message decoding, login handling, GPS, ACK and variants deferred |
 | Teltonika 8/8E | TCP/UDP | P1 | LEGACY_REFERENCE | IMEI/session, AVL/IO, batch ACK |
 | GPS103/TK103 | per variant | P1 | LEGACY_REFERENCE | text framing, time, status |
 | H02 | per variant | P1 | LEGACY_REFERENCE | framing, ID, GPS, status |
@@ -55,3 +55,21 @@ fixture harness only, not a public simulator or protocol compatibility claim. No
 live ports, device codec or hardware validation are included.
 
 OsmAnd exact hosted CI 46628967596 passed on 7dbdb0dc0c466ca6d936b6b9d8e17dae425a890e, including role-separated PostgreSQL parity. This does not certify arbitrary senders.
+
+## PROTO-03 GT06 parser-only candidate
+The parser accepts short `0x7878` frames with one-byte length, CRC-ITU and
+`0D0A` tail; maximum total frame size is 260 bytes. Truncated, unsupported,
+oversized and malformed frames are rejected. The requested limit must be at
+least 10 bytes, the minimum valid short frame. Long `0x7979` frames are rejected
+before body allocation until their CRC/variant contract is validated.
+Short-frame CRC covers bytes from the length field through the information
+serial number (inclusive); stored CRC is big-endian. Algorithm uses initial
+`0xffff`, reflected polynomial `0x8408` (CRC-ITU table equivalent to `0x1189`),
+and final complement. Long-frame CRC remains unvalidated and unsupported.
+
+CRC definition and synthetic login vector follow Concox *GPS Tracker Communication
+Protocol (GT06), v1.8.1*, sections 4.2, 4.6, 4.7, 5.1.1, Appendix B, and Appendix A:
+https://www.traccar.org/protocol/5023-gt06/GT06_GPS_Tracker_Communication_Protocol_v1.8.1.pdf
+This is framing/CRC only: no message decoding, login processing, IMEI handling,
+authentication, metadata, ACK, storage, listener, or hardware support is included.
+No GT06 variant compatibility is claimed.
