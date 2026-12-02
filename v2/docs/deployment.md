@@ -38,5 +38,13 @@ Never consume unreviewed PR artifacts. Checksums establish integrity, not
 independent signed provenance. Artifact availability and deployment readiness
 must be verified separately; no automatic deployment or release is implied.
 
+## Container packaging candidate
+
+See [artifact-only packaging](../deploy/artifact/README.md). The default HTTP
+bind remains loopback; explicit container mode is for reviewed isolated networks
+only, with no direct host port mapping. A non-root scratch image includes a
+loopback readiness command. Image build/runtime and actual staging deployment
+remain unverified; no automatic public ingress or migration is enabled.
+
 ## Release gates
 See TODO REL-01 and acceptance.md. DEV can proceed with synthetic data; STAGING restricted only after scoped prerequisites; no production traffic or public listener before security, restore, compatibility, load, legal and approval gates. Private infrastructure inventory must identify owner, environment, artifact SHA, DB/storage, ports, TLS, secrets reference, backup schedule, monitoring and rollback (no secret values).

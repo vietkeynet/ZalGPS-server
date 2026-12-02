@@ -16,7 +16,21 @@ import (
 
 func main() {
 	if len(os.Args) != 2 {
-		log.Fatal("usage: zalgpsd migrate|enroll|rotate|revoke|serve|worker-drain-once")
+		log.Fatal("usage: zalgpsd migrate|enroll|rotate|revoke|serve|worker-drain-once|probe-ready")
+	}
+	if os.Args[1] == "probe-ready" {
+		if err := probeReady("http://127.0.0.1:18082/readyz"); err != nil {
+			log.Fatal("readiness probe failed")
+		}
+		return
+	}
+	addr := ""
+	if os.Args[1] == "serve" {
+		var err error
+		addr, err = listenAddress(os.Getenv("ZALGPS_HTTP_BIND"))
+		if err != nil {
+			log.Fatal("invalid HTTP bind mode")
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -55,7 +69,7 @@ func main() {
 			log.Fatal("database schema not ready")
 		}
 		cancel()
-		serve(withReadiness(ingest.New(db), db.CheckRuntimeSchema))
+		serve(addr, withReadiness(ingest.New(db), db.CheckRuntimeSchema))
 		return
 	default:
 		log.Fatal("unknown command")
@@ -65,13 +79,13 @@ func main() {
 	}
 	log.Print("operation completed")
 }
-func serve(h http.Handler) {
-	s := &http.Server{Addr: "127.0.0.1:18082", Handler: h, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+func serve(addr string, h http.Handler) {
+	s := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	errs := make(chan error, 1)
 	go func() { errs <- s.ListenAndServe() }()
-	log.Print("ZalGPS V2 pilot: loopback only")
+	log.Print("ZalGPS V2 pilot: HTTP listener starting")
 	select {
 	case e := <-errs:
 		if !errors.Is(e, http.ErrServerClosed) {
