@@ -115,6 +115,7 @@ jobs:
           )
       - name: Run exact binary against disposable PostgreSQL
         env:
+          ZALGPS_CI_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
           ZALGPS_REQUIRE_ROLE_TESTS: '1'
           PGHOST: 127.0.0.1
           PGPORT: ${{ job.services.postgres.ports[5432] }}

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import re
 import subprocess
 import sys
 import tempfile
@@ -171,6 +172,42 @@ try:
     other_position = {**position, "latitude": 3.75}
     require(request("/v2/positions", second[0], other_position)[0] == 202, "second tenant acceptance failed")
     print("BINARY_INGEST_ISOLATION_PASS", flush=True)
+    # Exercise a stalled disposable PostgreSQL service while the same API
+    # process stays alive. Never target an arbitrary container or real cluster.
+    db_container = os.environ.get("ZALGPS_CI_POSTGRES_CONTAINER", "")
+    require(re.fullmatch(r"[0-9a-f]{64}", db_container) is not None, "invalid CI service container")
+    def docker_ci(*args):
+        result = subprocess.run(["docker", *args], env=base_env, capture_output=True, text=True, timeout=15)
+        require(result.returncode == 0, "disposable service control failed")
+        return result.stdout.strip()
+    require(docker_ci("inspect", "--format", "{{.Config.Image}}", db_container) ==
+            "postgis/postgis:16-3.5@sha256:94146ac37bc61e2322f88016056c5920729cb8c64c8542ed590af8fc2abdac07",
+            "unexpected CI service image")
+    port_lines = docker_ci("port", db_container, "5432/tcp").splitlines()
+    require(bool(port_lines) and all(line.rsplit(":", 1)[-1] == str(next(iter(ports))) for line in port_lines),
+            "unexpected CI service port")
+    try:
+        docker_ci("pause", db_container)
+        require(request("/healthz")[0] == 200, "liveness depends on DB")
+        require(request("/readyz")[0] == 503, "readiness accepted stalled DB")
+        # Retry a previously committed fix, not a new write: timeout never
+        # promises that a write did not commit on the database side.
+        require(request("/v2/positions", first[0], position)[0] == 503, "stalled DB acknowledged ingest")
+        print("BINARY_DB_STALL_PASS", flush=True)
+    finally:
+        if docker_ci("inspect", "--format", "{{.State.Paused}}", db_container) == "true":
+            docker_ci("unpause", db_container)
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        require(server.poll() is None, "server exited during DB stall")
+        if request("/readyz")[0] == 200:
+            break
+        time.sleep(0.5)
+    else:
+        raise SystemExit("database readiness recovery timed out")
+    require(request("/v2/positions", first[0], position)[0] == 200, "recovered database dedup failed")
+    require(request("/healthz")[0] == 200, "recovered liveness failed")
+    print("BINARY_DB_RESUME_PASS", flush=True)
 finally:
     stop(server)
 server = start()

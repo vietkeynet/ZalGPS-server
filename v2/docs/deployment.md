@@ -44,12 +44,12 @@ CI executes the exact compiled artifact with distinct disposable PostgreSQL
 roles and synthetic tenants on the hosted runner, checks repeated migration,
 readiness, durable ingest, duplicate replay, tenant isolation, graceful restart
 and credential revocation. The script refuses non-hosted runners and non-CI
-DSNs. A candidate backup/restore gate uses a custom-format logical dump in
+DSNs. The scoped accepted backup/restore gate uses a custom-format logical dump in
 runner-local temporary storage and a separate disposable restore database,
 retaining roles, schema ledger, revoked credential state, the second tenant's
 position and deduplication. It reports elapsed backup and restore checks;
 these are tiny synthetic timings, not production RPO/RTO guarantees. No dump
-is uploaded. Exact CI required; Coolify runtime, actual DB outage, operational
+is uploaded. CI 46896426692 accepted the synthetic recovery using PostgreSQL 16.16 client tools. A new hosted-only candidate pauses and resumes the exact disposable PostgreSQL service, checks liveness 200, readiness/ingest 503, and same-process recovery and duplicate replay. This is a DB stall, not crash/network-fault coverage. Exact CI required; actual staging runtime, actual DB outage, operational
 backup schedules, hardware and management authorization remain unverified.
 
 ## Container packaging candidate
