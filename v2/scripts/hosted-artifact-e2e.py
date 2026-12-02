@@ -208,14 +208,14 @@ def db_tool(args, timeout=90):
 restore_db = "zalgps_ci_restore"
 with tempfile.TemporaryDirectory(prefix="zalgps-ci-backup-", dir=os.environ["RUNNER_TEMP"]) as directory:
     dump = Path(directory) / "synthetic.dump"
-    begin = time.monotonic()
-    db_tool(["/usr/lib/postgresql/16/bin/pg_dump", "--no-password", "--format=custom", "--file", str(dump)])
-    require(dump.is_file() and dump.stat().st_size > 0, "empty disposable backup")
     for tool in ("pg_dump", "pg_restore"):
         version = subprocess.run([f"/usr/lib/postgresql/16/bin/{tool}", "--version"],
                                 check=True, capture_output=True, text=True).stdout.strip()
         require(" 16." in version, f"PostgreSQL 16 {tool} required")
         print(f"{tool} client version: {version}", flush=True)
+    begin = time.monotonic()
+    db_tool(["/usr/lib/postgresql/16/bin/pg_dump", "--no-password", "--format=custom", "--file", str(dump)])
+    require(dump.is_file() and dump.stat().st_size > 0, "empty disposable backup")
     print(f"BINARY_BACKUP_PASS elapsed_seconds={time.monotonic() - begin:.3f}", flush=True)
     begin = time.monotonic()
     db_tool(["psql", "-X", "--no-password", "-v", "ON_ERROR_STOP=1", "-c",
