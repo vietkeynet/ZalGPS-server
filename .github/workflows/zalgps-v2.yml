@@ -102,6 +102,29 @@ jobs:
             sha256sum zalgpsd manifest.txt > SHA256SUMS
             sha256sum -c SHA256SUMS
           )
+      - name: Smoke test isolated artifact container
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/zalgps-v2-candidate"
+          context="$RUNNER_TEMP/zalgps-v2-image-context"
+          mkdir -m 700 "$context"
+          (cd "$out" && sha256sum -c SHA256SUMS)
+          cp "$out/zalgpsd" "$context/zalgpsd"
+          cp deploy/artifact/Dockerfile "$context/Dockerfile"
+          image="zalgps-v2-smoke:$GITHUB_SHA"
+          docker build --network=none --tag "$image" "$context"
+          test "$(docker image inspect "$image" --format '{{.Config.User}}')" = '65532:65532'
+          test "$(docker image inspect "$image" --format '{{json .Config.Entrypoint}}')" = '["/zalgpsd"]'
+          test "$(docker image inspect "$image" --format '{{json .Config.Healthcheck.Test}}')" = '["CMD","/zalgpsd","probe-ready"]'
+          # Without DB/listener, the actual probe must fail closed. Only exit 1
+          # and the expected generic message count, not Docker/timeout errors.
+          set +e
+          output=$(timeout 15s docker run --rm --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --cpus=0.25 --memory=64m --memory-swap=64m --pids-limit=32 "$image" probe-ready 2>&1)
+          result=$?
+          set -e
+          test "$result" -eq 1
+          grep -F 'readiness probe failed' <<< "$output"
+          echo 'ARTIFACT_CONTAINER_SMOKE_PASS (no database or published ports)'
       - name: Upload reviewed-branch staging candidate
         if: github.event_name == 'push' && github.repository == 'vietkeynet/ZalGPS-server' && github.ref == 'refs/heads/feat/zalgps-v2-go'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

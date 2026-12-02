@@ -22,3 +22,8 @@ No DB ports, public domains or automatic migrations in this packaging recipe.
 The packaging is an unverified candidate until image build, container runtime,
 DB isolation, backup/restore, readiness/outage and resource gates pass. Keep
 legacy service intact and deploy only approved immutable artifacts.
+
+Hosted CI now includes a scratch image build and restricted no-network probe
+smoke before artifact upload. It verifies configured non-root user, entrypoint,
+healthcheck and expected exit 1 without a listener. This is not a running
+API/PostGIS integration or image-registry publication test. Exact CI required.
