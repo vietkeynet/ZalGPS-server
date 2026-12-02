@@ -82,4 +82,35 @@ jobs:
           ZALGPS_REQUIRE_ROLE_TESTS: '1'
         run: go test -race -count=1 -v ./...
       - run: go vet ./...
-      - run: go build ./cmd/zalgpsd
+      - name: Build Linux amd64 candidate
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          out="$RUNNER_TEMP/zalgps-v2-candidate"
+          mkdir -m 700 "$out"
+          go build -trimpath -buildvcs=true -o "$out/zalgpsd" ./cmd/zalgpsd
+          (
+            cd "$out"
+            printf 'source_sha=%s\ntarget=linux/amd64\n' "$GITHUB_SHA" > manifest.txt
+            go version >> manifest.txt
+            go version -m zalgpsd >> manifest.txt
+            grep -F "vcs.revision=$GITHUB_SHA" manifest.txt
+            sha256sum zalgpsd manifest.txt > SHA256SUMS
+            sha256sum -c SHA256SUMS
+          )
+      - name: Upload reviewed-branch staging candidate
+        if: github.event_name == 'push' && github.repository == 'vietkeynet/ZalGPS-server' && github.ref == 'refs/heads/feat/zalgps-v2-go'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zalgps-v2-linux-amd64-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/zalgps-v2-candidate/zalgpsd
+            ${{ runner.temp }}/zalgps-v2-candidate/manifest.txt
+            ${{ runner.temp }}/zalgps-v2-candidate/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

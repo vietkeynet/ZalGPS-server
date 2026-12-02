@@ -25,5 +25,18 @@ Core initially one Go binary; optionally split into gateway/API/worker when meas
 ## Proposed test resource envelopes (not measured capacity)
 DEV/CI: 2 vCPU/4 GiB budget for pilot test; staging benchmark: start at 2–4 vCPU/4–8 GiB with dedicated DB and record exact resources. Pilot target 1,000 devices / 15 s ~67 records/s. 10,000 / 15 s ~667/s; 100,000 ~6,667/s. At 500 logical bytes/fix, 10,000 generates 28.8 GB/day before indexes/WAL/replicas/backups. Size DB independently and enforce retention; verify actual disk usage, no unbounded stress tests on shared hosts. Video is separately sized.
 
+## Candidate artifact handoff
+
+The hosted V2 workflow builds a Linux amd64 candidate with CGO disabled after
+race tests, integration and vet. On the canonical feature-branch push only it
+uploads `zalgpsd`, `manifest.txt` and `SHA256SUMS`, with source SHA in the name
+and manifest, a seven-day retention window and pinned upload action. Download
+only from a successful reviewed run on the expected repository/branch/exact
+SHA; verify the manifest source SHA, embedded Go VCS revision, target and
+`sha256sum -c SHA256SUMS` before transferring to a dedicated test environment.
+Never consume unreviewed PR artifacts. Checksums establish integrity, not
+independent signed provenance. Artifact availability and deployment readiness
+must be verified separately; no automatic deployment or release is implied.
+
 ## Release gates
 See TODO REL-01 and acceptance.md. DEV can proceed with synthetic data; STAGING restricted only after scoped prerequisites; no production traffic or public listener before security, restore, compatibility, load, legal and approval gates. Private infrastructure inventory must identify owner, environment, artifact SHA, DB/storage, ports, TLS, secrets reference, backup schedule, monitoring and rollback (no secret values).
