@@ -55,7 +55,7 @@ func main() {
 			log.Fatal("database schema not ready")
 		}
 		cancel()
-		serve(ingest.New(db))
+		serve(withReadiness(ingest.New(db), db.CheckRuntimeSchema))
 		return
 	default:
 		log.Fatal("unknown command")
