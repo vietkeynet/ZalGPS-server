@@ -49,7 +49,7 @@ runner-local temporary storage and a separate disposable restore database,
 retaining roles, schema ledger, revoked credential state, the second tenant's
 position and deduplication. It reports elapsed backup and restore checks;
 these are tiny synthetic timings, not production RPO/RTO guarantees. No dump
-is uploaded. CI 46896426692 accepted the synthetic recovery using PostgreSQL 16.16 client tools. A new hosted-only candidate pauses and resumes the exact disposable PostgreSQL service, checks liveness 200, readiness/ingest 503, and same-process recovery and duplicate replay. This is a DB stall, not crash/network-fault coverage. Exact CI required; actual staging runtime, actual DB outage, operational
+is uploaded. CI 46896426692 accepted the synthetic recovery using PostgreSQL 16.16 client tools. Hosted CI 46904539929 on exact `ec00263ebfa0f83973d12dcf6d86a9fdc5e0e410` accepted pause/resume of the disposable PostgreSQL service, liveness 200, readiness/ingest 503, same-process recovery and duplicate replay. This is a DB stall, not crash/network-fault coverage. Exact CI required; actual staging runtime, crash/network outage, operational
 backup schedules, hardware and management authorization remain unverified.
 
 ## Container packaging candidate

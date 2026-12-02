@@ -19,11 +19,14 @@ worker roles; never pass migration/admin credentials to the serving container.
 Run bootstrap and migration as reviewed one-off jobs before the API starts.
 No DB ports, public domains or automatic migrations in this packaging recipe.
 
-The packaging is an unverified candidate until image build, container runtime,
-DB isolation, backup/restore, readiness/outage and resource gates pass. Keep
+Hosted CI [46904539929](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46904539929) accepts restricted image smoke, native binary DB-stall/resume and synthetic logical restore. Actual API container-to-database networking, TLS, live resource limits and staging isolation are not yet verified. Keep
 legacy service intact and deploy only approved immutable artifacts.
 
 Hosted CI now includes a scratch image build and restricted no-network probe
 smoke before artifact upload. It verifies configured non-root user, entrypoint,
 healthcheck and expected exit 1 without a listener. This is not a running
 API/PostGIS integration or image-registry publication test. Exact CI required.
+
+## Staging operator checklist
+
+Use an authorized deployment interface to create a dedicated project and environment. Confirm persistent storage, memory and I/O headroom, private registry access and an immutable image digest. Keep the DB and bootstrap/migration jobs separate from the API service; configure role-specific secrets through the deployment secret manager, never in compose or build context. Do not reuse an existing application's DB or credentials. Verify the isolated network and CA/TLS before starting. Record image digest, source SHA, schema ledger, resource envelope and rollback reference privately. Test container health, two synthetic tenants, durable ingest, replay, revoke, restart and restore before enabling any restricted ingress. Do not publish DB ports. If deployment-interface access or resource headroom is missing, report BLOCKED rather than substituting unmanaged production changes.
