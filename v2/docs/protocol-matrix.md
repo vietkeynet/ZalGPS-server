@@ -7,7 +7,7 @@ Source of reference: Traccar legacy commit 83d7f889c2aec641d94fc6a40c8398995481f
 | Native ZalGPS JSON | HTTP; HTTPS at deployment | P0 | TESTED (pilot only) | authenticated scoped ingest, durable commit, duplicate, late |
 | OsmAnd | HTTP | P1 | TESTED (strict position-only pilot) | query/form subset; auth limits, timestamp and unit parity; Client sender compatibility NOT VERIFIED |
 | GT06 | TCP, per variant | P1 | CANDIDATE (standard short `0x12` codec and heartbeat `0x13`) | GPS position subset; heartbeat field validation; login, wire ACK, variants and long frames deferred |
-| Teltonika 8/8E | TCP/UDP | P1 | LEGACY_REFERENCE | IMEI/session, AVL/IO, batch ACK |
+| Teltonika 8/8E | TCP/UDP | P1 | SYNTHETIC_PILOT | Codec 8 TCP framing/CRC CI accepted; AVL structural decoder candidate; IMEI/session, normalization, batch ACK, 8E/UDP and hardware pending |
 | GPS103/TK103 | per variant | P1 | LEGACY_REFERENCE | text framing, time, status |
 | H02 | per variant | P1 | LEGACY_REFERENCE | framing, ID, GPS, status |
 | JT/T 808 | per variant | P1 | LEGACY_REFERENCE | message framing/escape, checksum, segmentation |
@@ -83,3 +83,7 @@ internal accepted/duplicate outcome only after `Store.Accept` succeeds. This is
 not a wire ACK; there is no login resolver or `Transport`/live listener. Fake
 store tests establish acceptance plumbing only, not PostgreSQL durability.
 No hardware or variant compatibility is claimed.
+
+### Teltonika Codec 8 checkpoint — 2026-12-03
+
+Framing/CRC [CI 46955147039](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46955147039) PASS on b0cd06cee68f0b32aa6144b7698dd7394594afa4. Pilot cap 512 wire bytes, not a universal device limit. Vendor TCP framing source: https://wiki.teltonika-gps.com/view/Teltonika_Data_Sending_Protocols. AVL structural decode candidate preserves raw GPS and IO fields, rejects malformed record/group counts, over-limit payload and trailing bytes. Local focused test passed; integrated exact hosted CI pending. No claim of valid fixes, coordinate normalization, login/ACK, device authorization, 8E/UDP or hardware compatibility.
