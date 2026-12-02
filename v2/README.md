@@ -1,8 +1,8 @@
 # ZalGPS V2 — durable Go pilot
 
-Experimental, loopback-only. Legacy Java remains untouched. See [architecture](docs/architecture.md) and [security policy](SECURITY.md).
+Experimental Go V2 pilot, loopback by default; an explicit container bind mode is available for isolated reviewed networks. Legacy Java remains untouched. See [architecture](docs/architecture.md) and [security policy](SECURITY.md).
 
-Native JSON ingest stores fixes in PostgreSQL with device/tenant scope, hashed credentials, transaction commit before HTTP 202, idempotent duplicates (HTTP 200) and late fixes preserved without regressing latest fix time. Not Traccar/OsmAnd or hardware protocol compatible yet. Health is liveness only.
+Native JSON ingest stores fixes in PostgreSQL with device/tenant scope, hashed credentials, transaction commit before HTTP 202, idempotent duplicates (HTTP 200) and late fixes preserved without regressing latest fix time. Strict authenticated position-only `/v2/telemetry` and `/v2/osmand` pilots are also implemented; full legacy/mobile sender compatibility is not established. GT06 short-frame decoding is a synthetic pilot, not a live hardware gateway. `/healthz` is liveness; `/readyz` checks the runtime database schema and role with a bounded context.
 
 Use a disposable dedicated PostgreSQL database. Set the separate migrator, provisioner and runtime DSNs privately according to [DB-02 role bootstrap](internal/storage/DB-02_BOOTSTRAP.md), plus ZALGPS_TENANT_ID, ZALGPS_DEVICE_ID and ZALGPS_DEVICE_TOKEN. Generate each device token using a CSPRNG (32 bytes, lowercase hex). Do not expose tokens or real customer data.
 
@@ -15,9 +15,16 @@ go build -o bin/zalgpsd ./cmd/zalgpsd
 
 POST /v2/positions with Bearer token and application/json: fixTime RFC3339, latitude/longitude WGS84 and optional speedKph. GET /v2/positions/latest reads only the authenticated device. Use rotate or revoke with private environment variables; no HTTP admin enrollment endpoint.
 
-Run go test -race ./... and go vet ./... . Set ZALGPS_TEST_DATABASE_URL only to a disposable database to run integration tests. Durability assumes normal PostgreSQL fsync and durable storage. Versioned migrations are implemented; see [database migrations](docs/migrations.md) for upgrade and checksum rules. Integration migration tests require a disposable PostgreSQL cluster and CREATEDB privilege. PostGIS is required starting with migration 0003; see [DB-03 bootstrap](internal/storage/DB-03_POSTGIS.md). Partitioning and user management remain future gates. Role-separated PostgreSQL integration tests require the disposable bootstrap described above. Use a supported patched Go toolchain.
+Run go test -race ./... and go vet ./... . Set ZALGPS_TEST_DATABASE_URL only to a disposable database to run integration tests. Durability assumes normal PostgreSQL fsync and durable storage. Versioned migrations are implemented; see [database migrations](docs/migrations.md) for upgrade and checksum rules. Integration migration tests require a disposable PostgreSQL cluster and CREATEDB privilege. PostGIS is required starting with migration 0003; see [DB-03 bootstrap](internal/storage/DB-03_POSTGIS.md). History partitioning, event identity registry and retention approval checks are implemented as scoped DB pilots. Human JWT verification with static trusted keys is tested; DB-backed user sessions, membership/RBAC, MFA and audit remain open. Role-separated PostgreSQL integration tests require the disposable bootstrap described above. Use a supported patched Go toolchain.
 
 For an automated isolated PostgreSQL integration run, see [local test profile](docs/local-test.md).
+
+## Current validation checkpoint — 2026-12-02
+
+- [Exact binary E2E CI 46874748160](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46874748160), SHA `1b679203a1f86743e1e560d94d977c19c7e73a72`: 366 PASS lines including subtests/fuzz seeds, zero FAIL/SKIP; disposable PostGIS migration, device ingest/isolation, restart/revoke and restricted container smoke succeeded.
+- [Backup/restore CI 46879187459](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46879187459), SHA `cc6cf3c6b9a840a7d5abd79a27d5af5370439733`: backup succeeded; pg_restore failed. Recovery acceptance remains BLOCKED. Use the previous verified artifact for lab evidence, not automatic deployment.
+- Management `GET /v2/assets` is an OpenAPI/fixture contract only. No live management endpoint or tenant authorization claim.
+- Prefer immutable artifact-based isolated container staging after all scoped gates; see [deployment plan](docs/deployment.md). No production traffic, no deployment approval, no published database port.
 
 ## Pre-commit secret guard
 

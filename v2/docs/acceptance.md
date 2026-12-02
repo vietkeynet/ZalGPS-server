@@ -17,7 +17,22 @@ DB-04 synchronous acceptance persists position and pending outbox atomically, th
 
 CORE-01 position-only HTTP pilot: `/v2/telemetry` strictly validates versioned envelopes and rejects any non-null `deviceTime`, `quality`, or `sensors` with 422; no metadata is silently dropped. Both telemetry and legacy `/v2/positions` use bearer-token auth and the same durable `Store.Accept`; 202 follows commit and duplicate normalized positions return 200. Unit and role-separated synthetic PostgreSQL tests cover handler parity, token/device scoping, absent versus zero optional speed, negative-zero canonicalization, rejected metadata without DB rows, and replay through the existing worker fixture path. Typed metadata persistence and protocol-specific metadata capability contracts remain deferred; no migration/schema churn.
 
-Pilot proposed targets (not measured): <=256 MiB core RSS at 1k/15s, <=500 ms p95 ingest-to-durable; measure protocol ACK deadline independently. No acknowledged durable loss under specified crash tests. Explicitly count received/accepted/duplicate/rejected/retried/persisted. Define RPO/RTO with owner; do not claim zero-loss outside tested durability assumptions. Current CI #1 establishes G1 for pilot only, not all gates.
+Pilot proposed targets (not measured): <=256 MiB core RSS at 1k/15s, <=500 ms p95 ingest-to-durable; measure protocol ACK deadline independently. No acknowledged durable loss under specified crash tests. Explicitly count received/accepted/duplicate/rejected/retried/persisted. Define RPO/RTO with owner; do not claim zero-loss outside tested durability assumptions. Current exact-SHA CI evidence establishes only scoped pilot acceptance, not all gates.
+
+## Latest evidence and open gates — 2026-12-02
+
+| Scope | Evidence | Result / limit |
+|---|---|---|
+| G1/G3 native binary | [46874748160](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46874748160), `1b679203a1f86743e1e560d94d977c19c7e73a72` | PASS: 366 PASS lines incl subtests/fuzz seeds, zero FAIL/SKIP; migration, synthetic tenant ingest, dedup, graceful restart, device credential revoke. No crash injection or actual DB outage certification. |
+| G2 human JWT | [46829578737](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46829578737), `f053d4713dc55c64113f516bd0d3b4f0d08eb934`; [46864494630](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46864494630), `65fe9835c60f53c14f5134dc65718d835b269ae9` | PASS restricted verifier and synthetic issuer/subject separation only; DB-backed authorization and live IdP NOT VERIFIED. |
+| G4 logical recovery | [46879187459](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46879187459), `cc6cf3c6b9a840a7d5abd79a27d5af5370439733` | FAIL: backup generated, pg_restore failed. Do not accept restore or RPO/RTO; preserve ownership, ACL, RLS and extension prerequisites in correction. |
+| G5 protocol | TODO protocol checkpoints | Synthetic/strict position subsets only; no physical GT06/Teltonika or full legacy compatibility claim. |
+| G6 assets API | [46870715561](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46870715561), `7f983479b0787f15aafba4ac5cf98a3d59881054` | PASS contract fixtures only; no runtime route, management authorization or UI E2E. |
+| G7 performance | No accepted benchmark | NOT VERIFIED; do not infer capacity from CI timings. |
+| G8 container | [46864494630](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46864494630) | PASS non-root scratch image/no-network probe smoke; actual isolated staging, TLS, DB outage and recovery remain NOT VERIFIED. |
+| G9 release | No release approval | HOLD, no production cutover. |
+
+Recovery acceptance requires a separate disposable restore database, matching supported PostgreSQL/PostGIS versions, preservation of object ownership and role grants, migration ledger validation, startup/readiness, revoked credential denial, second-tenant data and deduplication. Do not omit ACLs/owners to make CI green. Tiny synthetic timing is not an operational RPO/RTO. Use exact successful CI and separately verify artifact checksums before any staged transfer.
 
 ## Test record template
 Task ID, commit SHA, environment label and resource budget, fixture origin (synthetic/public licensed only), command, expected/actual, PASS/FAIL/SKIP, CI link or private evidence ID, reviewer, remaining blocker and next task. Never attach packet dumps or secret scan output publicly. Failed acceptance cannot be waived silently.

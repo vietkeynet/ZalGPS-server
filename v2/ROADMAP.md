@@ -8,14 +8,14 @@ One platform, separate Device, Asset, time-bound Assignment, Tenant, User/Member
 | Milestone | Scope | Exit gate | Status |
 |---|---|---|---|
 | M0 | Legacy audit, Go pilot, planning and public repo safety | baseline CI, threat model, security controls verified | IN_PROGRESS |
-| M1 | Production-grade data foundation: versioned migrations, DB roles/RLS, PostGIS, durable inbox/outbox, retention, backup | isolation, crash/retry/restore and migrations proven | TODO |
-| M2 | Protocol SDK and simulator; native HTTP, OsmAnd, GT06, Teltonika | differential fixtures, ACK/framing/fuzz and real hardware pilot | TODO |
-| M3 | Management API and identity | OpenAPI, OIDC, RBAC, tenant/asset/device assignment, audit | TODO |
+| M1 | Production-grade data foundation: versioned migrations, DB roles/RLS, PostGIS, durable inbox/outbox, retention, backup | isolation, crash/retry/restore and migrations proven | IN_PROGRESS |
+| M2 | Protocol SDK and simulator; native HTTP, OsmAnd, GT06, Teltonika | differential fixtures, ACK/framing/fuzz and real hardware pilot | IN_PROGRESS |
+| M3 | Management API and identity | OpenAPI, OIDC, RBAC, tenant/asset/device assignment, audit | IN_PROGRESS |
 | M4 | Fleet web MVP | realtime map, history, geofence, alerts, reports, accessibility, E2E | TODO |
 | M5 | Mobile and desktop | Manager, consent-based Client, offline sync, PWA; desktop agent only if needed | TODO |
 | M6 | Hardware lifecycle and dealer portal | inventory, one-time claim, SIM/APN, bench test, warranty, white-label | TODO |
 | M7 | Fleet/enterprise operations | drivers, jobs, trips, fuel, maintenance, ERP/TMS/WMS integrations, tenancy | TODO |
-| M8 | Migration, pilot operations and release | shadow comparison, rollback, signed releases, SLO, restore, approvals | TODO |
+| M8 | Migration, pilot operations and release | shadow comparison, rollback, signed releases, SLO, restore, approvals | IN_PROGRESS |
 | M9 | Scale and extension | profile-driven split gateway/worker/API, optional messaging, SDK marketplace, video separate | TODO |
 
 ## Product acceptance by surface
@@ -37,6 +37,12 @@ Product-owner-approved direction: extend the existing V2 Go management API and N
 
 ## Priorities and dependencies
 M0 security gates -> M1 DB/identity/durability -> M2 codecs and simulator; M3 management API may overlap only after shared schema/identity contracts freeze. Web/mobile consume the versioned API, not tables. Dealer/billing depends on authorization and device lifecycle; no feature flag may grant cross-tenant data. M8 begins with synthetic staging after M1 and expands to real pilot only after M2–M4 gates. Production requires explicit approval. M9 scales only after profiling. Market/legal requirements are validated for actual device and jurisdiction before sale; compatibility is not certification.
+
+## Current execution checkpoint — 2026-12-02
+
+M1: DB-01–05 pilot scopes accepted, migrations 0001–0009 immutable; native binary E2E succeeded on disposable PostgreSQL. Restore failed on the latest backup candidate, so operational recovery is the immediate P0 gate. M2: protocol SDK, native telemetry and strict OsmAnd subset accepted; GT06 synthetic decoder only, Teltonika source/framing validation pending. M3: bounded RS256 JWT verifier and issuer+subject contract tested; migration 0010 proposal is not approved, independent DB design review has unresolved findings, MFA and audit policy remain HOLD. Assets OpenAPI contract is tested, runtime Management API remains gated. M4: contract/mock UI work may proceed without a live API, but no live user access before AUTH/API acceptance. M8: hosted artifact and restricted container smoke verified; backup restore, actual DB outage, resource isolation, staging TLS/network, operational recovery and release gates remain open. Prefer artifact-based container staging on existing approved infrastructure, not source builds on a shared host. No capacity guarantee or production cutover.
+
+Current exact evidence: [binary E2E success 46874748160](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46874748160), [restore failure 46879187459](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46879187459). TODO is authoritative for task status; [acceptance](docs/acceptance.md) and [handoff](docs/handoff.md) summarize the remaining gates.
 
 ## Non-goals for MVP
 No all-model compatibility claim, no remote immobilization, no surveillance without consent, no video ingest in core, no Kubernetes requirement, no AI in critical ACK path, no production cutover or private topology in public repo.
