@@ -44,8 +44,13 @@ CI executes the exact compiled artifact with distinct disposable PostgreSQL
 roles and synthetic tenants on the hosted runner, checks repeated migration,
 readiness, durable ingest, duplicate replay, tenant isolation, graceful restart
 and credential revocation. The script refuses non-hosted runners and non-CI
-DSNs. It does not certify Coolify runtime, recovery backup/restore, actual DB
-outage, hardware protocols, or management API authorization. Exact CI required.
+DSNs. A candidate backup/restore gate uses a custom-format logical dump in
+runner-local temporary storage and a separate disposable restore database,
+retaining roles, schema ledger, revoked credential state, the second tenant's
+position and deduplication. It reports elapsed backup and restore checks;
+these are tiny synthetic timings, not production RPO/RTO guarantees. No dump
+is uploaded. Exact CI required; Coolify runtime, actual DB outage, operational
+backup schedules, hardware and management authorization remain unverified.
 
 ## Container packaging candidate
 

@@ -105,6 +105,11 @@ jobs:
       - name: Run exact binary against disposable PostgreSQL
         env:
           ZALGPS_REQUIRE_ROLE_TESTS: '1'
+          PGHOST: 127.0.0.1
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGUSER: ci
+          PGPASSWORD: ci-only-disposable
+          PGDATABASE: zalgps_ci
         run: python3 scripts/hosted-artifact-e2e.py "$RUNNER_TEMP/zalgps-v2-candidate/zalgpsd"
       - name: Smoke test isolated artifact container
         run: |

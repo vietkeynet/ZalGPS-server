@@ -7,6 +7,7 @@ from pathlib import Path
 import secrets
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -121,6 +122,8 @@ try:
     require(status == 200 and record.get("tenantId") == first[1] and record.get("deviceId") == first[2] and
             record.get("latitude") == position["latitude"] and record.get("longitude") == position["longitude"] and
             record.get("speedKph") == 0, "latest position mismatch")
+    other_position = {**position, "latitude": 3.75}
+    require(request("/v2/positions", second[0], other_position)[0] == 202, "second tenant acceptance failed")
     print("BINARY_INGEST_ISOLATION_PASS", flush=True)
 finally:
     stop(server)
@@ -132,8 +135,56 @@ try:
     command("revoke", "provisioner", {"ZALGPS_TENANT_ID": first[1], "ZALGPS_DEVICE_ID": first[2]})
     require(request("/v2/positions", first[0], position)[0] == 401, "revoked credential accepted")
     require(request("/v2/positions/latest", first[0])[0] == 401, "revoked credential read accepted")
-    require(request("/v2/positions/latest", second[0])[0] == 404, "other tenant affected by revoke")
+    status, record = request("/v2/positions/latest", second[0])
+    require(status == 200 and record.get("tenantId") == second[1] and record.get("latitude") == 3.75,
+            "other tenant affected by revoke")
     print("BINARY_RESTART_REVOKE_PASS", flush=True)
 finally:
     stop(server)
 print("HOSTED_ARTIFACT_E2E_PASS", flush=True)
+
+# Backup/restore operates solely on the job's disposable cluster. The admin
+# environment is never passed to the binary or application commands.
+admin = {**base_env, "PGHOST": os.environ.get("PGHOST", ""),
+         "PGPORT": os.environ.get("PGPORT", ""), "PGUSER": os.environ.get("PGUSER", ""),
+         "PGPASSWORD": os.environ.get("PGPASSWORD", ""), "PGDATABASE": os.environ.get("PGDATABASE", "")}
+require(admin["PGHOST"] == "127.0.0.1" and admin["PGPORT"] == str(next(iter(ports))) and
+        admin["PGUSER"] == "ci" and bool(admin["PGPASSWORD"]) and admin["PGDATABASE"] == "zalgps_ci",
+        "unexpected disposable backup admin configuration")
+
+
+def db_tool(args, timeout=90):
+    result = subprocess.run(args, env=admin, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            timeout=timeout, check=False)
+    require(result.returncode == 0, f"disposable {args[0]} failed")
+
+
+restore_db = "zalgps_ci_restore"
+with tempfile.TemporaryDirectory(prefix="zalgps-ci-backup-", dir=os.environ["RUNNER_TEMP"]) as directory:
+    dump = Path(directory) / "synthetic.dump"
+    begin = time.monotonic()
+    db_tool(["pg_dump", "--no-password", "--format=custom", "--file", str(dump)])
+    require(dump.is_file() and dump.stat().st_size > 0, "empty disposable backup")
+    print(f"BINARY_BACKUP_PASS elapsed_seconds={time.monotonic() - begin:.3f}", flush=True)
+    begin = time.monotonic()
+    db_tool(["psql", "-X", "--no-password", "-v", "ON_ERROR_STOP=1", "-c",
+             "CREATE DATABASE zalgps_ci_restore OWNER zalgps_migrator TEMPLATE template0"])
+    db_tool(["pg_restore", "--no-password", "--exit-on-error", "--single-transaction", "--dbname", restore_db, str(dump)])
+    # Preserve exact role identities; change only the disposable database name.
+    for role, values in roles.items():
+        name, value = next(iter(values.items()))
+        roles[role] = {name: urllib.parse.urlsplit(value)._replace(path="/" + restore_db).geturl()}
+    command("migrate", "migrator")
+    server = start()
+    try:
+        require(request("/v2/positions/latest", first[0])[0] == 401, "restored revoked credential accepted")
+        require(request("/v2/positions", first[0], position)[0] == 401, "restored revoked write accepted")
+        status, record = request("/v2/positions/latest", second[0])
+        require(status == 200 and record.get("tenantId") == second[1] and record.get("deviceId") == second[2]
+                and record.get("latitude") == 3.75 and record.get("longitude") == 2.5,
+                "restored latest position mismatch")
+        require(request("/v2/positions", second[0], other_position)[0] == 200, "restored dedup failed")
+        print(f"BINARY_RESTORE_PASS elapsed_seconds={time.monotonic() - begin:.3f}", flush=True)
+    finally:
+        stop(server)
+print("HOSTED_ARTIFACT_BACKUP_RESTORE_PASS", flush=True)
