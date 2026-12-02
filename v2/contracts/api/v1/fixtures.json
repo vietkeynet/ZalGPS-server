@@ -1,0 +1,6 @@
+{
+  "empty": {"items": [], "nextCursor": null},
+  "page": {"items": [{"id": "asset-001", "status": "active"}], "nextCursor": "cursor-page-2"},
+  "finalPage": {"items": [{"id": "asset-002", "status": "inactive"}], "nextCursor": null},
+  "filtered": {"items": [{"id": "asset-001", "status": "active"}], "nextCursor": null}
+}
