@@ -146,6 +146,11 @@ jobs:
           test "$result" -eq 1
           grep -F 'readiness probe failed' <<< "$output"
           echo 'ARTIFACT_CONTAINER_SMOKE_PASS (no database or published ports)'
+      - name: Exercise restricted API container with disposable PostgreSQL
+        env:
+          ZALGPS_REQUIRE_ROLE_TESTS: '1'
+          ZALGPS_CI_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: python3 scripts/hosted-container-e2e.py "$RUNNER_TEMP/zalgps-v2-candidate/zalgpsd"
       - name: Upload reviewed-branch staging candidate
         if: github.event_name == 'push' && github.repository == 'vietkeynet/ZalGPS-server' && github.ref == 'refs/heads/feat/zalgps-v2-go'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
