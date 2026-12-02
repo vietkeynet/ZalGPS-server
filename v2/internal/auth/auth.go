@@ -43,14 +43,14 @@ type TokenVerifier interface {
 }
 
 type SessionStore interface {
-	IsRevoked(context.Context, string, string) (bool, error) // subject, session
+	IsRevoked(context.Context, string, string, string) (bool, error) // issuer, subject, session
 }
 
 // MembershipStore must resolve current membership and authorize permission for
 // the requested tenant; this contract does not prove database isolation or
 // transactional serialization of mutations.
 type MembershipStore interface {
-	Authorize(context.Context, string, string, Permission) (Role, bool, error) // subject, tenant, permission
+	Authorize(context.Context, string, string, string, Permission) (Role, bool, error) // issuer, subject, tenant, permission
 }
 
 // CredentialClassifier classifies verified identity/session metadata. It must
@@ -97,6 +97,7 @@ func New(config Config, verifier TokenVerifier, sessions SessionStore, membershi
 }
 
 type Principal struct {
+	Issuer  string
 	Subject string
 	Tenant  string
 	Role    Role
@@ -125,13 +126,13 @@ func (a *Authorizer) Authorize(ctx context.Context, bearer, tenant string, permi
 	if err != nil || class != CredentialHuman || ctx.Err() != nil {
 		return deny()
 	}
-	revoked, err := a.sessions.IsRevoked(ctx, claims.Subject, claims.Session)
+	revoked, err := a.sessions.IsRevoked(ctx, claims.Issuer, claims.Subject, claims.Session)
 	if err != nil || revoked || ctx.Err() != nil {
 		return deny()
 	}
-	role, active, err := a.memberships.Authorize(ctx, claims.Subject, tenant, permission)
+	role, active, err := a.memberships.Authorize(ctx, claims.Issuer, claims.Subject, tenant, permission)
 	if err != nil || !active || role == "" || ctx.Err() != nil {
 		return deny()
 	}
-	return Principal{Subject: claims.Subject, Tenant: tenant, Role: role}, nil
+	return Principal{Issuer: claims.Issuer, Subject: claims.Subject, Tenant: tenant, Role: role}, nil
 }

@@ -33,26 +33,26 @@ func (v testVerifier) VerifyToken(_ context.Context, token string) (UntrustedCla
 }
 
 type testSessions struct {
-	revoked          bool
-	err              error
-	subject, session string
+	revoked                  bool
+	err                      error
+	issuer, subject, session string
 }
 
-func (s *testSessions) IsRevoked(_ context.Context, subject, session string) (bool, error) {
-	s.subject, s.session = subject, session
+func (s *testSessions) IsRevoked(_ context.Context, issuer, subject, session string) (bool, error) {
+	s.issuer, s.subject, s.session = issuer, subject, session
 	return s.revoked, s.err
 }
 
 type testMembership struct {
-	role            Role
-	active          bool
-	err             error
-	subject, tenant string
-	permission      Permission
+	role                    Role
+	active                  bool
+	err                     error
+	issuer, subject, tenant string
+	permission              Permission
 }
 
-func (m *testMembership) Authorize(_ context.Context, subject, tenant string, permission Permission) (Role, bool, error) {
-	m.subject, m.tenant, m.permission = subject, tenant, permission
+func (m *testMembership) Authorize(_ context.Context, issuer, subject, tenant string, permission Permission) (Role, bool, error) {
+	m.issuer, m.subject, m.tenant, m.permission = issuer, subject, tenant, permission
 	return m.role, m.active, m.err
 }
 
@@ -102,10 +102,72 @@ func TestAuthorizeCurrentIdentityAndScope(t *testing.T) {
 			if (err == nil) != tc.want {
 				t.Fatalf("Authorize error=%v wantSuccess=%v", err, tc.want)
 			}
-			if tc.want && (p.Subject != "user" || p.Tenant != "tenant-a" || p.Role != "operator" || s.subject != "user" || s.session != "session" || m.subject != "user" || m.tenant != "tenant-a" || m.permission != "device.read") {
+			if tc.want && (p.Issuer != tc.claims.Issuer || p.Subject != "user" || p.Tenant != "tenant-a" || p.Role != "operator" || s.issuer != tc.claims.Issuer || s.subject != "user" || s.session != "session" || m.issuer != tc.claims.Issuer || m.subject != "user" || m.tenant != "tenant-a" || m.permission != "device.read") {
 				t.Fatalf("scope propagation failed: principal=%+v session=%+v membership=%+v", p, s, m)
 			}
 		})
+	}
+}
+
+type issuerSubject struct {
+	issuer, subject string
+}
+
+type isolatedSessions map[issuerSubject]map[string]bool
+
+func (s isolatedSessions) IsRevoked(_ context.Context, issuer, subject, session string) (bool, error) {
+	return s[issuerSubject{issuer, subject}][session], nil
+}
+
+type isolatedMemberships struct {
+	roles   map[issuerSubject]Role
+	lookups map[issuerSubject]bool
+}
+
+func (m isolatedMemberships) Authorize(_ context.Context, issuer, subject, tenant string, _ Permission) (Role, bool, error) {
+	key := issuerSubject{issuer, subject}
+	m.lookups[key] = true
+	role, ok := m.roles[key]
+	return role, ok, nil
+}
+
+func TestIssuerSeparatesSessionMembershipAndPrincipal(t *testing.T) {
+	now := time.Now()
+	identity := issuerSubject{"https://issuer-a.test", "same-subject"}
+	sessions := isolatedSessions{identity: {"session": true}}
+	memberships := isolatedMemberships{roles: map[issuerSubject]Role{identity: "operator"}, lookups: make(map[issuerSubject]bool)}
+	claims := UntrustedClaims{Issuer: "https://issuer-b.test", Audience: []string{"api"}, Subject: identity.subject, Session: "session", Expires: now.Add(time.Minute)}
+	a, err := New(Config{Issuer: claims.Issuer, Audience: "api", Now: func() time.Time { return now }}, testVerifier{claims: claims}, sessions, memberships, testCredentials{class: CredentialHuman})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = a.Authorize(context.Background(), syntheticBearer, "tenant", "device.read")
+	if err == nil {
+		t.Fatal("issuer B inherited issuer A membership")
+	}
+	if !memberships.lookups[issuerSubject{claims.Issuer, claims.Subject}] {
+		t.Fatal("issuer B revoked-session lookup did not reach membership store")
+	}
+	claims.Issuer = identity.issuer
+	a, err = New(Config{Issuer: claims.Issuer, Audience: "api", Now: func() time.Time { return now }}, testVerifier{claims: claims}, sessions, memberships, testCredentials{class: CredentialHuman})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = a.Authorize(context.Background(), syntheticBearer, "tenant", "device.read"); err == nil {
+		t.Fatal("issuer A revoked session was accepted")
+	}
+	claims.Session = "unrevoked-session"
+	sessions[identity][claims.Session] = false
+	a, err = New(Config{Issuer: claims.Issuer, Audience: "api", Now: func() time.Time { return now }}, testVerifier{claims: claims}, sessions, memberships, testCredentials{class: CredentialHuman})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := a.Authorize(context.Background(), syntheticBearer, "tenant", "device.read")
+	if err != nil {
+		t.Fatalf("matching issuer state rejected: %v", err)
+	}
+	if p.Issuer != claims.Issuer || p.Subject != identity.subject || p.Role != "operator" {
+		t.Fatalf("principal identity=%+v", p)
 	}
 }
 
