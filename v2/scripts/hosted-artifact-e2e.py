@@ -14,6 +14,52 @@ import urllib.parse
 import urllib.request
 
 
+RESTORE_STDERR_LIMIT = 16384
+
+
+def restore_error_category(stderr):
+    error = stderr[:RESTORE_STDERR_LIMIT].decode("utf-8", errors="replace")
+    categories = {
+        "ERROR: role \"zalgps_migrator\" does not exist": "MISSING_ROLE",
+        "pg_restore: error: could not execute query: ERROR: role \"zalgps_migrator\" does not exist": "MISSING_ROLE",
+        "ERROR: database \"zalgps_ci_restore\" does not exist": "MISSING_DATABASE",
+        "pg_restore: error: could not execute query: ERROR: database \"zalgps_ci_restore\" does not exist": "MISSING_DATABASE",
+        "ERROR: permission denied for schema public": "PERMISSION_DENIED",
+        "pg_restore: error: could not execute query: ERROR: permission denied for schema public": "PERMISSION_DENIED",
+        "ERROR: permission denied for database zalgps_ci_restore": "PERMISSION_DENIED",
+        "pg_restore: error: could not execute query: ERROR: permission denied for database zalgps_ci_restore": "PERMISSION_DENIED",
+        "ERROR: extension \"postgis\" is not available": "EXTENSION_ERROR",
+        "pg_restore: error: could not execute query: ERROR: extension \"postgis\" is not available": "EXTENSION_ERROR",
+        "ERROR: extension \"postgis\" already exists": "DUPLICATE_OBJECT",
+        "pg_restore: error: could not execute query: ERROR: extension \"postgis\" already exists": "DUPLICATE_OBJECT",
+        "ERROR: must be owner of extension postgis": "OWNERSHIP_ERROR",
+        "pg_restore: error: could not execute query: ERROR: must be owner of extension postgis": "OWNERSHIP_ERROR",
+        "ERROR: must be owner of schema public": "OWNERSHIP_ERROR",
+        "pg_restore: error: could not execute query: ERROR: must be owner of schema public": "OWNERSHIP_ERROR",
+        "ERROR: role \"zalgps_migrator\" already exists": "DUPLICATE_OBJECT",
+        "pg_restore: error: could not execute query: ERROR: role \"zalgps_migrator\" already exists": "DUPLICATE_OBJECT",
+    }
+    return next((category for line in error.splitlines()
+                 if (category := categories.get(line.strip())) is not None), "UNKNOWN")
+
+
+def check_restore_error_category():
+    cases = ((b"ERROR: role \"zalgps_migrator\" does not exist", "MISSING_ROLE"),
+             (b"pg_restore: error: could not execute query: ERROR: role \"zalgps_migrator\" does not exist", "MISSING_ROLE"),
+             (b"ERROR: database \"zalgps_ci_restore\" does not exist", "MISSING_DATABASE"),
+             (b"ERROR: permission denied for schema public", "PERMISSION_DENIED"),
+             (b"pg_restore: error: could not execute query: ERROR: permission denied for schema public", "PERMISSION_DENIED"),
+             (b"prefix ERROR: permission denied for schema public", "UNKNOWN"),
+             (b"pg_restore: error: could not execute query: ERROR: role \"sensitive-name\" does not exist", "UNKNOWN"),
+             (b"x" * RESTORE_STDERR_LIMIT + b"ERROR: role \"zalgps_migrator\" does not exist", "UNKNOWN"))
+    for diagnostic, expected in cases:
+        if restore_error_category(diagnostic[:RESTORE_STDERR_LIMIT]) != expected:
+            raise RuntimeError("restore error classifier self-check failed")
+
+
+check_restore_error_category()
+
+
 def require(condition, message):
     if not condition:
         raise SystemExit(message)
@@ -163,14 +209,28 @@ restore_db = "zalgps_ci_restore"
 with tempfile.TemporaryDirectory(prefix="zalgps-ci-backup-", dir=os.environ["RUNNER_TEMP"]) as directory:
     dump = Path(directory) / "synthetic.dump"
     begin = time.monotonic()
-    db_tool(["pg_dump", "--no-password", "--format=custom", "--file", str(dump)])
+    db_tool(["/usr/lib/postgresql/16/bin/pg_dump", "--no-password", "--format=custom", "--file", str(dump)])
     require(dump.is_file() and dump.stat().st_size > 0, "empty disposable backup")
+    for tool in ("pg_dump", "pg_restore"):
+        version = subprocess.run([f"/usr/lib/postgresql/16/bin/{tool}", "--version"],
+                                check=True, capture_output=True, text=True).stdout.strip()
+        require(" 16." in version, f"PostgreSQL 16 {tool} required")
+        print(f"{tool} client version: {version}", flush=True)
     print(f"BINARY_BACKUP_PASS elapsed_seconds={time.monotonic() - begin:.3f}", flush=True)
     begin = time.monotonic()
     db_tool(["psql", "-X", "--no-password", "-v", "ON_ERROR_STOP=1", "-c",
              "CREATE DATABASE zalgps_ci_restore OWNER zalgps_migrator TEMPLATE template0"])
-    db_tool(["pg_restore", "--no-password", "--exit-on-error", "--single-transaction", "--dbname", restore_db, str(dump)])
-    # Preserve exact role identities; change only the disposable database name.
+    with tempfile.TemporaryFile() as restore_stderr:
+        restore = subprocess.run(["/usr/lib/postgresql/16/bin/pg_restore", "--no-password", "--exit-on-error", "--single-transaction",
+                                  "--dbname", restore_db, str(dump)], env=admin,
+                                 stdout=subprocess.DEVNULL, stderr=restore_stderr, timeout=90, check=False)
+        if restore.returncode != 0:
+            restore_stderr.seek(0)
+            category = restore_error_category(restore_stderr.read(RESTORE_STDERR_LIMIT))
+            print(f"disposable pg_restore failed ({category})", file=sys.stderr, flush=True)
+            raise SystemExit(1)
+    print(f"BINARY_PG_RESTORE_PASS elapsed_seconds={time.monotonic() - begin:.3f}", flush=True)
+    begin = time.monotonic()
     for role, values in roles.items():
         name, value = next(iter(values.items()))
         roles[role] = {name: urllib.parse.urlsplit(value)._replace(path="/" + restore_db).geturl()}
