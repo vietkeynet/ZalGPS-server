@@ -102,6 +102,10 @@ jobs:
             sha256sum zalgpsd manifest.txt > SHA256SUMS
             sha256sum -c SHA256SUMS
           )
+      - name: Run exact binary against disposable PostgreSQL
+        env:
+          ZALGPS_REQUIRE_ROLE_TESTS: '1'
+        run: python3 scripts/hosted-artifact-e2e.py "$RUNNER_TEMP/zalgps-v2-candidate/zalgpsd"
       - name: Smoke test isolated artifact container
         run: |
           set -euo pipefail

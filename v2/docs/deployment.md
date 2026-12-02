@@ -38,6 +38,15 @@ Never consume unreviewed PR artifacts. Checksums establish integrity, not
 independent signed provenance. Artifact availability and deployment readiness
 must be verified separately; no automatic deployment or release is implied.
 
+## Hosted binary integration gate
+
+CI executes the exact compiled artifact with distinct disposable PostgreSQL
+roles and synthetic tenants on the hosted runner, checks repeated migration,
+readiness, durable ingest, duplicate replay, tenant isolation, graceful restart
+and credential revocation. The script refuses non-hosted runners and non-CI
+DSNs. It does not certify Coolify runtime, recovery backup/restore, actual DB
+outage, hardware protocols, or management API authorization. Exact CI required.
+
 ## Container packaging candidate
 
 See [artifact-only packaging](../deploy/artifact/README.md). The default HTTP
