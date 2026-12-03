@@ -19,7 +19,14 @@ Run go test -race ./... and go vet ./... . Set ZALGPS_TEST_DATABASE_URL only to 
 
 For an automated isolated PostgreSQL integration run, see [local test profile](docs/local-test.md).
 
-## Current validation checkpoint — 2026-12-02
+## Current validation checkpoint — 2026-12-03
+
+- [Container/PostGIS E2E 46925524133](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46925524133) at `758d98a90`: disposable isolated integration PASS.
+- [Teltonika CI 47060442860](https://github.com/vietkeynet/ZalGPS-server/actions/runs/47060442860) at `933b29ff3`: synthetic Codec 8 position projection PASS.
+- [Go CI 47119624640](https://github.com/vietkeynet/ZalGPS-server/actions/runs/47119624640) and [web CI 47119624463](https://github.com/vietkeynet/ZalGPS-server/actions/runs/47119624463) at `3aef057ba`: PASS; mock-first web only.
+- [Repository identity and CI transition](docs/repository-ci-migration.md): no rename, visibility or deployment cutover in this checkpoint.
+
+### Prior validation — 2026-12-02
 
 - [Exact binary E2E CI 46874748160](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46874748160), SHA `1b679203a1f86743e1e560d94d977c19c7e73a72`: 366 PASS lines including subtests/fuzz seeds, zero FAIL/SKIP; disposable PostGIS migration, device ingest/isolation, restart/revoke and restricted container smoke succeeded.
 - [Backup/restore CI 46896426692](https://github.com/vietkeynet/ZalGPS-server/actions/runs/46896426692), SHA `0a94b04c66a380726b52b1c7b6e92aa5bcf0489a`: backup, separate database restore, migration/readiness, revoked credentials and active-tenant data/dedup PASS with PostgreSQL 16 client tools. Supersedes failed run 46879187459. Synthetic recovery only; operational recovery and deployment remain open.

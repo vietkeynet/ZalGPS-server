@@ -1,4 +1,24 @@
-# [Traccar](https://www.traccar.org)
+# ZalGPS Server
+
+Self-hosted GPS tracking and fleet management, derived from [Traccar](https://www.traccar.org).
+This repository preserves the legacy Java server, original license and upstream attribution.
+The next-generation Go/PostgreSQL/PostGIS server and fleet manager are developed in `v2/`.
+
+## Development status — 2026-12-03
+
+- Go telemetry, tenant/device isolation, deduplication, migration, backup/restore and restricted API container: verified in disposable CI.
+- Teltonika Codec 8 framing, AVL decoder and position projection: synthetic tests passed; live sessions and hardware compatibility remain open.
+- Fleet management web dashboard: mock-first, desktop/mobile and accessibility tests passed at `3aef057ba`; not connected to live management API.
+- Human authentication, database-backed authorization, MFA, audit and operational staging gates remain open.
+
+Start with [V2 README](v2/README.md), [roadmap](v2/ROADMAP.md), [TODO](v2/TODO.md), [acceptance](v2/docs/acceptance.md) and [deployment plan](v2/docs/deployment.md).
+Related projects: [ZalGPS Client](https://github.com/minhtuancn/traccar-client) and [ZalGPS Client SDK](https://github.com/minhtuancn/traccar-client-sdk).
+See [repository identity and CI transition](v2/docs/repository-ci-migration.md).
+No production deployment approval.
+
+---
+
+# Upstream Traccar — legacy reference
 
 ## Overview
 
