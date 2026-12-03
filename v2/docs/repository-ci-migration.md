@@ -25,3 +25,14 @@ untrusted public PR jobs, or production changes.
 GitHub Docs: [fork visibility](https://docs.github.com/en/pull-requests/reference/forks),
 [rename](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository),
 [Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage).
+
+## Canonical CI identity
+
+The artifact upload guard now uses the verified repository ID 1473958984,
+retaining the original push-event and feat/zalgps-v2-go branch restrictions.
+A separately created private repository requires a reviewed new identity;
+never broaden artifact publication to arbitrary forks. Hosted CI pending.
+Client ID 1373792897 and SDK ID 1373820526 remain canonical for now.
+No repository-level runners were registered in the preflight inventory.
+Client and SDK each have a child fork; self-service fork detachment is
+not appropriate. Prefer GitHub Support assessment to preserve history.

@@ -166,7 +166,7 @@ jobs:
           ZALGPS_CI_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: python3 scripts/hosted-container-e2e.py "$RUNNER_TEMP/zalgps-v2-candidate/zalgpsd"
       - name: Upload reviewed-branch staging candidate
-        if: github.event_name == 'push' && github.repository == 'vietkeynet/ZalGPS-server' && github.ref == 'refs/heads/feat/zalgps-v2-go'
+        if: github.event_name == 'push' && github.repository_id == '1473958984' && github.ref == 'refs/heads/feat/zalgps-v2-go'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zalgps-v2-linux-amd64-${{ github.sha }}
