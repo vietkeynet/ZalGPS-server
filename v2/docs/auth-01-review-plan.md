@@ -14,18 +14,16 @@ implementation:
   `0001`–`0009`, current ledger filename/version/SHA-256 checksum rules,
   contiguous-version fail-closed behavior, fresh install and `0009` upgrade,
   application compatibility, backup/restore, lock impact, and rollback/recovery.
- - Confirm exact identity uniqueness is `(issuer, subject)`; neither subject nor email alone identifies principal. Same identity may have memberships in multiple tenants; sessions remain tenant-bound. Reusing same session tuple across tenants denies. Distinct tenant-bound session may allow only with explicit active membership and product approval. Provider contract must decide whether `sid` is globally unique; do not assume it. Candidate uniqueness is `(tenant_id, issuer, subject, sid)`.
- - Require nonempty issuer/subject/sid, expiry after creation, identity/tenant membership FK, one permission (`device.read`) per identity/tenant as deliberate v1 ceiling, and active membership. Require DB-owner decision on membership revoke/delete lifecycle; RESTRICT is safe candidate for session FK, not approved decision. Do not invent provider length or canonicalization rules.
+- Confirm exact identity uniqueness is `(issuer, subject)`; neither subject nor email alone identifies principal. Same identity may have memberships in multiple tenants; sessions remain tenant-bound. Reusing one session across tenants is denied; moving tenant-A session to B is forbidden, while distinct internal sessions in A and B may share external `(issuer, subject, sid)`. Provider contract must decide `sid` scope; never assume provider-global SID uniqueness. Candidate external uniqueness is `(tenant_id, issuer, subject, sid)`.
+- Require ZalGPS-generated internal session UUID, immutable tenant binding, nonempty issuer/subject/sid, expiry after creation, identity/tenant membership FK, one permission (`device.read`) per identity/tenant as deliberate v1 ceiling, and active membership. Require DB-owner decision on membership revoke/delete lifecycle; RESTRICT is safe candidate for session FK, not approved decision. Do not invent provider length or canonicalization rules.
 - Current V2 `Authorizer` verifies JWT before DB stores and passes issuer,
   subject, and sid to session interface; DB adapters do not exist. Require
   exact verified tuple-to-persisted-session binding plus tenant match. Session
   UUID alone is never authority. Require exact device lookup by
   `(tenant_id, device_id)` and `devices.revoked=false`.
-- Confirm every scoped mutation uses fixed session-then-membership row lock
-  order; after both locks use `clock_timestamp()` and recheck expiry/revocation,
-  membership status, and permission. Expired session denies with no mutation
-  and no success audit. Address concurrent revocation, membership changes, and
-  deadlock behavior.
+- Confirm revocation is one-way (`revoked_at`: NULL→timestamp only), with no resurrection. Revoke exact `(tenant_id, session_uuid)` under shared session-row lock protocol. Issuance and capability consumption lock same session row and recheck revocation/expiry after lock; expiry while waiting denies. Capability binds internal UUID plus tenant and rechecks session state on every use. Revocation cannot retract disclosure completed before revocation.
+- Require fixed session-then-membership row lock order for scoped mutations; after both locks use `clock_timestamp()` and recheck expiry/revocation, membership status, and permission. Expired session denies with no mutation and no success audit. Address concurrent revocation, membership changes, and deadlock behavior.
+- OIDC logout event identified by `sid` must not guess tenant or fan out across matching sessions. Require provider contract evidence for `sid` scope and logout-event routing before live OIDC; absent contract, do not act on `sid` alone.
 - Confirm mutation and success-audit event commit atomically or roll back
   together; audit failure must prevent mutation commit. Define minimal safe
   audit fields, with no bearer token, credential, GPS, or sensitive payload.
