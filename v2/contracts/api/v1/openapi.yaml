@@ -17,18 +17,29 @@ paths:
           required: false
           schema:
             type: string
+            minLength: 1
+            maxLength: 64
+          description: Exact status filter; absent means all statuses. Draft mock also bounds UTF-8 encoding to 64 bytes.
         - name: limit
           in: query
           required: false
           schema:
             type: integer
             minimum: 1
+            maximum: 100
+            default: 50
         - name: cursor
           in: query
           required: false
           schema:
             type: string
+            minLength: 1
+            maxLength: 512
+            pattern: '^[A-Za-z0-9_-]+$'
+          description: Opaque continuation bound to authenticated scope, status and page size; never authority by itself.
       responses:
+        '400':
+          description: Invalid query or cursor (generic response; no scope disclosure)
         '200':
           description: Asset page
           content:

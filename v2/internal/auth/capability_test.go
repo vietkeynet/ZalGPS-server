@@ -121,3 +121,12 @@ func TestReadCapabilityRejectsInvalidInputBeforeBegin(t *testing.T) {
 		t.Fatal("typed nil tx accepted")
 	}
 }
+
+func TestReadCapabilityCleansUpFailedBegin(t *testing.T) {
+	tx := &capabilityTestTx{result: CapabilityRead{TenantID: "synthetic-tenant", DeviceID: "synthetic-device"}}
+	s := &capabilityTestStore{tx: tx, beginErr: errors.New("synthetic begin failure")}
+	got, err := ReadCapability(context.Background(), s, strings.Repeat("ab", 32))
+	if got != (CapabilityRead{}) || err != ErrCapabilityUnavailable || !reflect.DeepEqual(tx.calls, []string{"rollback"}) || !tx.cleanupLive {
+		t.Fatalf("failed begin not safely cleaned up: %v %v", err, tx.calls)
+	}
+}

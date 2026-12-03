@@ -51,15 +51,18 @@ func ReadCapability(ctx context.Context, store CapabilityStore, token string) (C
 	digest := sha256.Sum256(decoded[:])
 	clear(decoded[:])
 	tx, err := store.BeginCapability(ctx)
-	if err != nil || nilDependency(tx) {
+	// Defensive cleanup even if a faulty adapter returns a transaction together
+	// with a begin error. A nil or typed-nil transaction must not be called.
+	if !nilDependency(tx) {
+		defer func() {
+			cleanup, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			_ = tx.Rollback(cleanup)
+		}()
+	}
+	if err != nil || nilDependency(tx) || ctx.Err() != nil {
 		return CapabilityRead{}, ErrCapabilityUnavailable
 	}
-	// Cleanup is independently bounded, including when the request is canceled.
-	defer func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		_ = tx.Rollback(cleanup)
-	}()
 	result, err := tx.ConsumeRead(ctx, digest)
 	if err != nil {
 		if errors.Is(err, ErrDenied) {
