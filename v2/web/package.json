@@ -1,0 +1,15 @@
+{
+  "name": "zalgps-web-manager",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=24 <25"},
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {"next": "16.5.0", "react": "19.3.1", "react-dom": "19.3.1"},
+  "devDependencies": {"typescript": "5.9.3", "@types/node": "24.10.1", "@types/react": "19.3.3", "@types/react-dom": "19.3.0"}
+}
