@@ -88,6 +88,20 @@ jobs:
           GRANT zalgps_test_schema_create TO zalgps_runtime;
           ALTER DATABASE zalgps_ci OWNER TO zalgps_migrator;
           SQL
+      - name: Probe synthetic AUTH row-lock privileges
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGUSER: ci
+          PGPASSWORD: ci-only-disposable
+          PGDATABASE: zalgps_ci
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = zalgps_ci
+          psql -X -v ON_ERROR_STOP=1 -f scripts/auth-row-lock-probe.sql
       - name: Test
         env:
           ZALGPS_REQUIRE_ROLE_TESTS: '1'
