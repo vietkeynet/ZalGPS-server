@@ -101,3 +101,7 @@ disclosure or unintended state change:
 Schema-only tests do not establish authentication success. API-01 depends on
 AUTH-01 and CORE-01; CTRL-02 also requires CTRL-01. Respect existing ownership
 and do not start a second identity system.
+
+## Source-only transaction boundary candidate (2026-12-03)
+
+Independent handoff review requires an isolated adapter role/process, not direct consume access for management or telemetry runtime. Buffer the complete result and release it only after commit success; discard on failure or ambiguous commit. Rollback retry is not equivalent to retracting disclosed data. The Go `ReadCapability` contract and fake tests are a narrow source candidate only. They do not implement issuance, real consume SQL, RLS, session/device scope or replay guarantees. The exact grants, locks, expiry/revocation, digest and resource/cleanup policy require independent DB design review before migration. No production API wiring. Local focused test timed out; hosted CI pending.
